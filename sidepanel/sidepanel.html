@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>GovTone</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <header>
+    <h1>GovTone</h1>
+    <a href="#" id="open-settings" title="Settings">Settings</a>
+  </header>
+
+  <section class="controls">
+    <label>Reader
+      <select id="reader"></select>
+    </label>
+    <label>Length
+      <select id="length"></select>
+    </label>
+  </section>
+
+  <section>
+    <div class="row">
+      <button id="grab" type="button">Get text from page</button>
+      <span id="grab-status" class="muted"></span>
+    </div>
+    <textarea id="draft" rows="10" placeholder="Click in your Gmail or Outlook compose box, then press 'Get text from page'. Or paste your draft here."></textarea>
+  </section>
+
+  <section>
+    <div class="row">
+      <strong>Check</strong>
+      <span id="score" class="pill"></span>
+      <span id="stats" class="muted"></span>
+    </div>
+    <ul id="issues"></ul>
+  </section>
+
+  <section>
+    <div class="row">
+      <button id="rewrite" type="button" class="primary">Rewrite with Claude</button>
+      <span id="rw-status" class="muted"></span>
+    </div>
+    <p class="muted small" id="key-note" hidden>Rewrite uses your own Claude API key. The draft is sent to Anthropic only when you press this button.</p>
+    <textarea id="result" rows="10" placeholder="The rewrite appears here. Edit it if you like." hidden></textarea>
+    <div class="row" id="result-actions" hidden>
+      <button id="insert" type="button">Replace in page</button>
+      <button id="copy" type="button">Copy</button>
+      <span id="result-score" class="pill"></span>
+    </div>
+  </section>
+
+  <script src="../src/lint.js"></script>
+  <script src="sidepanel.js"></script>
+</body>
+</html>

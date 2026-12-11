@@ -1,0 +1,82 @@
+[
+  {
+    "id": "official-ai-heavy",
+    "reader": "official",
+    "length": "short",
+    "text": "I hope this email finds you well. I am writing to inform you that our programme will leverage robust digital tools to seamlessly delve into the data. Furthermore, it is worth noting that we need your approval ASAP. Please do not hesitate to contact me.\n\nRegards,\nAbijeet",
+    "expect": ["ai-tell", "directive", "register"],
+    "expectNot": []
+  },
+  {
+    "id": "official-good",
+    "reader": "official",
+    "length": "short",
+    "text": "Respected Sir,\n\nMay I request a 20-minute meeting next week to share the progress of the CHO training pilot in 12 districts? The results are ready, and your guidance on scale-up before the 15 January review would be very helpful.\n\nWith warm regards,\nAbijeet",
+    "expect": [],
+    "expectNot": ["ai-tell", "directive", "register", "casual", "length"]
+  },
+  {
+    "id": "official-casual",
+    "reader": "official",
+    "length": "short",
+    "text": "Hi Sir,\n\nJust wanted to check on the file. Thanks!\n\nAbijeet",
+    "expect": ["casual"],
+    "expectNot": ["directive"]
+  },
+  {
+    "id": "official-directive",
+    "reader": "official",
+    "length": "short",
+    "text": "Dear Sir,\n\nAs I mentioned earlier, you must sign the MoU by Friday. Why haven't the district officers been informed? Please ensure this is done urgently.\n\nRegards,\nAbijeet",
+    "expect": ["directive"],
+    "expectNot": ["ai-tell"]
+  },
+  {
+    "id": "team-directive-ok",
+    "reader": "team",
+    "length": "short",
+    "text": "Team, you need to upload the district sheets by Friday. Thanks!",
+    "expect": [],
+    "expectNot": ["directive", "casual", "register"]
+  },
+  {
+    "id": "donor-too-long",
+    "reader": "donor",
+    "length": "short",
+    "text": "Dear Ms Rao,\n\n__LONG__\n\nWith warm regards,\nAbijeet",
+    "expect": ["length"],
+    "expectNot": []
+  },
+  {
+    "id": "partner-no-closing",
+    "reader": "partner",
+    "length": "short",
+    "text": "Dear Ravi,\n\nSharing the revised budget for the Odisha cohort. The travel line is lower by 8 percent because two trainings moved online. Please let me know if the numbers work for you.",
+    "expect": ["register"],
+    "expectNot": ["ai-tell", "directive", "casual"]
+  },
+  {
+    "id": "kindly-overuse",
+    "reader": "official",
+    "length": "short",
+    "text": "Respected Madam,\n\nKindly approve the note. Kindly share comments. Kindly forward to the Director.\n\nRegards,\nAbijeet",
+    "expect": ["register"],
+    "expectNot": ["ai-tell"]
+  },
+  {
+    "id": "em-dashes",
+    "reader": "partner",
+    "length": "short",
+    "text": "Dear Ravi,\n\nThe pilot — now in 12 districts — is on track. We will share the report next week.\n\nRegards,\nAbijeet",
+    "expect": ["ai-tell"],
+    "expectNot": ["directive"]
+  },
+  {
+    "id": "hindi-salutation-ok",
+    "reader": "official",
+    "length": "short",
+    "text": "Respected Sir,\n\nThe district report for Khordha is attached for your kind perusal. I would be grateful for a few minutes to discuss it at your convenience.\n\nRegards,\nAbijeet",
+    "expect": [],
+    "expectNot": ["ai-tell", "directive", "casual", "length"]
+  }
+]
