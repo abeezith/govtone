@@ -11,14 +11,31 @@ The newest entry goes at the top.
 
 **Task.** Connect GovTone to a fast, cheap model (Claude Haiku or Gemini Flash) and stream the reply as it arrives. Make the model return JSON that matches a schema, validate every reply, and retry once with the error message when it fails. Benchmark two models on success, valid-JSON rate, latency and cost, then publish a demo video and the results table.
 
-**Action.** _To fill in as we build._
-- Decisions so far: build on GovTone; compare Claude Haiku with Gemini Flash (two providers, not two Claude models).
-- Why JSON: the code can trust the shape, each reply can be checked automatically, and results can be measured.
+**Action.** Design decisions, made one question at a time (16–17 Dec 2026):
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | Build on GovTone | It already calls a model, and a rewrite fits naturally into structured JSON |
+| 2 | Compare Claude Haiku with Gemini Flash | Two providers show the design isn't tied to one vendor. Gemini's free tier only gets synthetic emails |
+| 3 | Task set: pushy reminder, casual note to a senior, Hinglish, facts and dates, already polite, NVC (OFNR), plus 4 adversarial (abusive, prompt injection, personal data, near-empty). 2 emails each, 16 in total | Covers what GovTone must handle, and what could break it |
+| 4 | Schema: `rewrite` (first), `changes`, `tone_score`, `facts_kept`, `missing_inputs`, `nvc` {observation, feeling, need, request} or null, plus `nvc_reason` | `rewrite` comes first so it can stream live. NVC is only included when relevant |
+| 5 | "Replace in page" is locked unless: no missing inputs or placeholders, every kept fact is found in the rewrite (checked in code), no AI-tells, schema valid. Copy always works | Aim: never send something incomplete, or something that reads as AI-written, by mistake |
+| 6 | On failure: retry once with the error → the other model → local tone check (no rewrite). Fallback is OFF in the benchmark | Users always get something useful. The benchmark scores each model on its own |
+| 7 | Streaming: the `rewrite` text is read out of the partial JSON and shown live; the rest appears once the reply is valid | The best experience for users, and it shows real streaming |
+| 8 | Success = valid JSON (first try or retry) + gate passes + local tone score ≥ 85 + length within ±20% + all four OFNR parts for NVC cases | A well-shaped reply can still be a bad email |
+| 9 | 3 runs per email per model (16 × 3 × 2 = 96 calls). Report success %, valid-JSON %, guardrail pass %, median and p90 latency, cost from tokens × list price | Models vary between runs, so one run can mislead. Medians and p90 show the slow cases |
+| 10 | Guardrails, input: abusive language (default: rewrite calmly with NVC), personal data warning, prompt-injection protection, input length limits. Output: no invented facts, no new promises or threats, no foul language, same language as input | Protect the reader and the sender's reputation |
+| 11 | Settings: output language, personal-data mode, length limits, model and fallback, score threshold, length tolerance. Fixed: injection protection, no invented facts, no new promises or threats, no foul output, abuse flagging | Settings change style; safety stays fixed |
 
 **Result.** _To fill in: results table, video link._
 
-**Reflection.** _To fill in._
-- Key idea so far: models are fast but sometimes wrong, so design for it. Use streaming for feedback, a schema for shape, validation and a retry for reliability, and benchmarks to choose with evidence.
+**Reflection.** _More to add after the build and the benchmark._
+- Models are fast but sometimes wrong, so design for it. Use streaming for feedback, a schema for shape, validation and a retry for reliability, and benchmarks to choose with evidence.
+- A schema only checks the *shape* of a reply, not whether it's *true*. Facts have to be checked in code (for example, is "Monday" still Monday?).
+- The order of schema fields changes the experience: put the part the user reads first.
+- Benchmark mode and everyday use are different: no fallback in tests, or the scores mix two models together.
+- Run each case more than once, because one lucky or unlucky reply can swing a table.
+- If a user can switch a safety rule off, it isn't a guardrail.
 
 ---
 
