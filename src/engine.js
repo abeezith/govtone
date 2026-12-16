@@ -73,11 +73,15 @@
         try {
           out = await provider({
             key, model, system: req.system, messages, signal: opts.signal,
-            onText: (raw) => opts.onRewrite && opts.onRewrite(Guards.unmask(Partial.partialRewrite(raw), piiMap))
+            onText: (raw) => {
+              if (opts.onRaw) opts.onRaw(raw, model, tryNo);
+              if (opts.onRewrite) opts.onRewrite(Guards.unmask(Partial.partialRewrite(raw), piiMap));
+            }
           });
         } catch (e) {
           a.errors.push(e.message);
           lastError = e;
+          if (opts.onAttempt) opts.onAttempt({ ...a });
           // Bad key, unknown model or refusal: retrying the same model won't help.
           if (!e.retryable) break;
           continue;
@@ -95,6 +99,7 @@
           errors = gate.retryErrors;
         }
         a.errors.push(...errors);
+        if (opts.onAttempt) opts.onAttempt({ ...a, ok: !errors.length, schemaErrors: v.errors });
         if (!errors.length) {
           a.ok = true;
           return { mode: 'model', data: v.data, gate, model: out.model, attempts, input, piiAction, expectedLanguage, sentHasPII: Guards.findPII(sendText).length > 0 };

@@ -84,6 +84,7 @@ $('grab').addEventListener('click', async () => {
 
 // ---------- rewrite: stream, validate, gate ----------
 let current = null; // { result, settings }
+let streamT0 = 0, streamKey = '', chunks = 0;
 
 function el(tag, text, cls) { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; }
 
@@ -106,11 +107,29 @@ async function runRewrite(piiChoice) {
   $('run-info').textContent = '';
   $('result').value = '';
   $('result').readOnly = true;
+  $('raw').textContent = ''; $('attempt-log').replaceChildren(); $('stream-stats').textContent = ''; streamT0 = 0;
   try {
     const result = await GovToneEngine.rewrite({
       text, reader: $('reader').value, length: $('length').value, settings, piiChoice,
       onStatus: (m) => { $('rw-status').textContent = m; },
-      onRewrite: (t) => { $('result').hidden = false; $('result').value = t; }
+      onRewrite: (t) => { $('result').hidden = false; $('result').value = t; },
+      onRaw: (raw, model, tryNo) => {
+        if (!streamT0 || streamKey !== model + tryNo) { streamT0 = performance.now(); streamKey = model + tryNo; chunks = 0; }
+        chunks++;
+        $('raw-box').hidden = false;
+        $('raw').textContent = raw;
+        $('raw').scrollTop = $('raw').scrollHeight;
+        $('stream-stats').textContent = `Streaming from ${model} (attempt ${tryNo}): ${chunks} chunks, ${raw.length} characters received…`;
+      },
+      onAttempt: (a) => {
+        const li = el('li');
+        const json = a.validJson ? 'valid JSON, matches schema' : `invalid: ${(a.schemaErrors && a.schemaErrors[0]) || a.errors[0] || 'no reply'}`;
+        const guard = a.validJson && !a.ok ? ` · guardrail failed: ${a.errors[0]}` : '';
+        li.textContent = `${a.model} try ${a.try}: ${json}${guard} · first token ${((a.ttftMs || 0) / 1000).toFixed(2)} s · total ${((a.latencyMs || 0) / 1000).toFixed(1)} s · ${a.usage ? `${a.usage.input} in / ${a.usage.output} out tokens` : ''}`;
+        li.className = a.ok ? 'good' : 'bad';
+        $('attempt-log').append(li);
+        $('stream-stats').textContent = `Stream finished: ${chunks} chunks.`;
+      }
     });
     current = { result, settings };
     showInputNotes(result.input);

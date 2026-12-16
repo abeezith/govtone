@@ -33,3 +33,5 @@ ul.gate li::before { content: "✓ "; color: #067647; font-weight: bold; }
 ul.gate li.fail::before { content: "✗ "; color: var(--high); }
 ul.gate li .d { color: var(--muted); }
 #changes { font-size: 12px; padding-left: 18px; }
+#raw { background: #0f172a; color: #e2e8f0; font: 11px/1.4 ui-monospace, Consolas, monospace; padding: 8px; border-radius: 6px; white-space: pre-wrap; word-break: break-word; max-height: 320px; overflow: auto; }
+#attempt-log { padding-left: 18px; margin: 4px 0; } #attempt-log .bad { color: var(--high); } #attempt-log .good { color: #067647; }
