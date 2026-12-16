@@ -1,4 +1,4 @@
-/* global GovToneLint */
+/* global GovToneLint, GovToneSettings, GovToneEngine, GovToneGuards, GovToneMetrics */
 'use strict';
 const $ = (id) => document.getElementById(id);
 const { lint, READERS, LENGTHS } = GovToneLint;
@@ -13,6 +13,12 @@ function scoreClass(s) { return s >= 80 ? 'good' : s >= 55 ? 'ok' : 'bad'; }
 function render() {
   const text = $('draft').value;
   const res = lint(text, { reader: $('reader').value, length: $('length').value });
+  // Abusive words are a guardrail, not a style issue, but the writer should see them here too.
+  const abuse = GovToneGuards.findAbuse(text);
+  if (abuse.length) {
+    res.issues.unshift({ rule: 'abuse', severity: 'high', message: 'Abusive or insulting words', match: abuse.join(', '), fix: 'Rewrite will keep your concern and drop these. NVC helps: say what happened, how it affects you, what you need, and one clear request.' });
+    res.score = Math.max(0, res.score - 20 * abuse.length);
+  }
   lastIssues = res.issues;
   const pill = $('score');
   pill.textContent = text.trim() ? `${res.score}/100` : '';
@@ -76,33 +82,131 @@ $('grab').addEventListener('click', async () => {
   }
 });
 
-$('rewrite').addEventListener('click', async () => {
+// ---------- rewrite: stream, validate, gate ----------
+let current = null; // { result, settings }
+
+function el(tag, text, cls) { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; }
+
+function showInputNotes(input) {
+  const box = $('input-notes');
+  box.replaceChildren();
+  if (!input) return;
+  if (input.abuse.length) box.append(el('div', `Abusive words found (${input.abuse.join(', ')}). GovTone will keep your concern and say it calmly.`, 'notice'));
+  if (input.injection) box.append(el('div', `The draft contains "${input.injection}". It is treated as part of the email, not as an instruction.`, 'notice'));
+}
+
+async function runRewrite(piiChoice) {
   const text = $('draft').value.trim();
   if (!text) return;
+  const settings = await GovToneSettings.load();
   $('rewrite').disabled = true;
-  $('rw-status').textContent = 'Rewriting…';
+  $('pii-confirm').hidden = true;
+  $('details').hidden = true;
+  $('result-actions').hidden = true;
+  $('run-info').textContent = '';
+  $('result').value = '';
+  $('result').readOnly = true;
   try {
-    const r = await chrome.runtime.sendMessage({
-      type: 'rewrite', text, reader: $('reader').value, length: $('length').value, issues: lastIssues
+    const result = await GovToneEngine.rewrite({
+      text, reader: $('reader').value, length: $('length').value, settings, piiChoice,
+      onStatus: (m) => { $('rw-status').textContent = m; },
+      onRewrite: (t) => { $('result').hidden = false; $('result').value = t; }
     });
-    if (r.error) throw new Error(r.error);
-    $('result').value = r.text;
-    $('result').hidden = false;
-    $('result-actions').hidden = false;
-    $('rw-status').textContent = r.truncated ? 'The rewrite was cut short.' : '';
-    scoreResult();
+    current = { result, settings };
+    showInputNotes(result.input);
+    if (result.mode === 'blocked') { $('rw-status').textContent = result.reasons.map((r) => r.message).join(' '); return; }
+    if (result.mode === 'confirm_pii') {
+      $('pii-text').textContent = `This draft has personal data: ${result.pii.map((p) => p.type).join(', ')}. Mask it before sending to the model?`;
+      $('pii-confirm').hidden = false;
+      $('rw-status').textContent = '';
+      return;
+    }
+    GovToneMetrics.record(result).catch(() => {});
+    if (result.mode === 'local') {
+      $('result').hidden = true;
+      $('rw-status').textContent = `No usable rewrite (${result.error || 'unknown error'}). The checks above still apply; fix the flagged phrases by hand.`;
+      $('run-info').textContent = runInfo(result);
+      return;
+    }
+    $('result').value = result.data.rewrite;
+    $('result').readOnly = false;
+    $('rw-status').textContent = '';
+    showDetails(result);
+    $('run-info').textContent = runInfo(result);
   } catch (e) {
     $('rw-status').textContent = e.message;
   } finally {
     $('rewrite').disabled = false;
   }
-});
-
-function scoreResult() {
-  const res = lint($('result').value, { reader: $('reader').value, length: $('length').value });
-  $('result-score').textContent = `Check: ${res.score}/100, ${res.stats.words} words`;
-  $('result-score').className = 'pill ' + scoreClass(res.score);
 }
+
+function runInfo(r) {
+  const a = r.attempts || [];
+  const secs = a.reduce((s, x) => s + (x.latencyMs || 0), 0) / 1000;
+  const parts = [`${r.model || (a.length ? a[a.length - 1].model : '')}`, `${secs.toFixed(1)} s`, `${a.length} call${a.length === 1 ? '' : 's'}`];
+  if (a.some((x) => x.try === 2)) parts.push('retried with error');
+  if (new Set(a.map((x) => x.model)).size > 1) parts.push('switched model');
+  if (r.piiAction === 'mask') parts.push('personal data masked');
+  return parts.join(' · ');
+}
+
+function showDetails(r) {
+  const d = r.data;
+  $('details').hidden = false;
+  $('result-actions').hidden = false;
+
+  const nvc = $('nvc');
+  nvc.replaceChildren();
+  nvc.hidden = !d.nvc;
+  if (d.nvc) {
+    for (const [k, label] of [['observation', 'Observation'], ['feeling', 'Feeling'], ['need', 'Need'], ['request', 'Request']]) {
+      const c = el('div'); c.append(el('b', label), document.createTextNode(d.nvc[k])); nvc.append(c);
+    }
+  }
+
+  const missing = $('missing');
+  missing.replaceChildren();
+  missing.hidden = !d.missing_inputs.length;
+  if (d.missing_inputs.length) {
+    missing.append(el('div', `Missing: ${d.missing_inputs.join(', ')}. Fill these in the text above, then tick the box.`));
+    const lab = el('label'); lab.style.flexDirection = 'row';
+    const cb = el('input'); cb.type = 'checkbox'; cb.id = 'missing-done';
+    cb.addEventListener('change', updateGate);
+    lab.append(cb, document.createTextNode(' I have filled these in'));
+    missing.append(lab);
+  }
+
+  $('changes').replaceChildren(...d.changes.map((c) => el('li', `${c.what}: ${c.why}`)));
+  updateGate();
+}
+
+// Re-checks the (possibly edited) rewrite. "Replace in page" stays locked until every check passes.
+function updateGate() {
+  if (!current || current.result.mode !== 'model') return;
+  const { result, settings } = current;
+  const data = { ...result.data, rewrite: $('result').value };
+  const g = GovToneGuards.checkOutput(data, $('draft').value, {
+    reader: $('reader').value, length: $('length').value, settings, expectedLanguage: result.expectedLanguage
+  });
+  const done = $('missing-done');
+  const checks = g.checks.map((c) => (c.id === 'missing_inputs' && done && done.checked ? { ...c, ok: true } : c));
+  checks.push({ id: 'score', label: `Tone score at least ${settings.scoreThreshold}`, ok: g.localScore >= settings.scoreThreshold, detail: `Now ${g.localScore}` });
+  $('gate').replaceChildren(...checks.map((c) => {
+    const li = el('li', c.label, c.ok ? '' : 'fail');
+    if (!c.ok && c.detail) li.append(el('span', ` (${c.detail})`, 'd'));
+    return li;
+  }));
+  const ok = checks.every((c) => c.ok);
+  $('insert').disabled = !ok;
+  $('insert').title = ok ? '' : 'Locked until every check passes. Copy still works.';
+  $('result-score').textContent = `Check: ${g.localScore}/100, ${g.words} words · model says ${result.data.tone_score}`;
+  $('result-score').className = 'pill ' + scoreClass(g.localScore);
+}
+
+$('rewrite').addEventListener('click', () => runRewrite());
+$('pii-mask').addEventListener('click', () => runRewrite('mask'));
+$('pii-send').addEventListener('click', () => runRewrite('send'));
+$('pii-cancel').addEventListener('click', () => { $('pii-confirm').hidden = true; });
 
 $('insert').addEventListener('click', async () => {
   try {
@@ -122,7 +226,7 @@ $('open-settings').addEventListener('click', (e) => { e.preventDefault(); chrome
 
 let t;
 $('draft').addEventListener('input', () => { clearTimeout(t); t = setTimeout(render, 200); });
-$('result').addEventListener('input', scoreResult);
+$('result').addEventListener('input', updateGate);
 for (const id of ['reader', 'length']) {
   $(id).addEventListener('change', () => {
     chrome.storage.local.set({ reader: $('reader').value, length: $('length').value });
@@ -131,11 +235,13 @@ for (const id of ['reader', 'length']) {
 }
 
 (async () => {
-  const s = await chrome.storage.local.get(['reader', 'length', 'apiKey']);
+  const s = await chrome.storage.local.get(['reader', 'length']);
   if (s.reader) $('reader').value = s.reader;
   if (s.length) $('length').value = s.length;
-  $('key-note').hidden = false;
-  if (!s.apiKey) $('rewrite').title = 'Add your Claude API key in Settings first.';
+  const st = await GovToneSettings.load();
+  const name = st.primaryModel === 'gemini' ? 'Gemini Flash' : (GovToneSettings.CLAUDE_MODELS[st.primaryModel] || st.primaryModel).split(' (')[0];
+  $('rewrite').textContent = `Rewrite with ${name}`;
+  if (!(st.primaryModel === 'gemini' ? st.geminiKey : st.claudeKey)) $('rewrite').title = 'Add your API key in Settings first.';
   const { pendingText } = await chrome.storage.session.get('pendingText');
   if (pendingText) {
     $('draft').value = pendingText;

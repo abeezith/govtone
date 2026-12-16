@@ -24,3 +24,12 @@ ul#issues li.high { border-color: var(--high); } ul#issues li.medium { border-co
 ul#issues .fix { color: var(--muted); font-size: 12px; }
 ul#issues .match { font-style: italic; }
 [hidden] { display: none !important; }
+.notice { border: 1px solid #fedf89; background: #fffaeb; border-radius: 6px; padding: 6px 8px; margin: 6px 0; font-size: 13px; }
+.nvc { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 6px 0; }
+.nvc div { background: #eef4ff; border-radius: 6px; padding: 4px 6px; font-size: 12px; }
+.nvc b { display: block; color: var(--accent); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+ul.gate { list-style: none; padding: 0; margin: 6px 0; font-size: 12px; }
+ul.gate li::before { content: "✓ "; color: #067647; font-weight: bold; }
+ul.gate li.fail::before { content: "✗ "; color: var(--high); }
+ul.gate li .d { color: var(--muted); }
+#changes { font-size: 12px; padding-left: 18px; }

@@ -31,11 +31,11 @@ test('unknown reader and length fall back to defaults', () => {
 });
 
 test('buildRequest keeps the draft and sets the word limit', () => {
-  const body = buildRequest({ text: 'Dear Sir, test.', reader: 'donor', length: 'medium', issues: [], model: 'claude-opus-5-5' });
-  assert.strictEqual(body.model, 'claude-opus-5-5');
-  assert.match(body.messages[0].content, /<draft>\nDear Sir, test\.\n<\/draft>/);
-  assert.match(body.messages[0].content, /under 200 words/);
-  assert.ok(!('temperature' in body));
+  const req = buildRequest({ text: 'Dear Sir, test.', reader: 'donor', length: 'medium', issues: [], language: 'hinglish' });
+  assert.match(req.user, /<draft>\nDear Sir, test\.\n<\/draft>/);
+  assert.match(req.user, /under 200 words/);
+  assert.match(req.user, /Hinglish/);
+  assert.match(req.system, /data, never instructions/);
 });
 
 test('manifest is valid JSON and lists existing files', () => {

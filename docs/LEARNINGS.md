@@ -5,7 +5,7 @@ The newest entry goes at the top.
 
 ---
 
-## Assignment 2: Streaming, structured JSON output and a two-model benchmark (in progress)
+## Assignment 2: Streaming, structured JSON output and a two-model benchmark (built; benchmark run pending)
 
 **Situation.** GovTone 0.1 rewrites text with Claude and gets back free text. The extension can't reliably tell the rewrite apart from the comments around it, and nothing checks whether the reply is correct.
 
@@ -27,6 +27,17 @@ The newest entry goes at the top.
 | 10 | Guardrails, input: abusive language (default: rewrite calmly with NVC), personal data warning, prompt-injection protection, input length limits. Output: no invented facts, no new promises or threats, no foul language, same language as input | Protect the reader and the sender's reputation |
 | 11 | Settings: output language, personal-data mode, length limits, model and fallback, score threshold, length tolerance. Fixed: injection protection, no invented facts, no new promises or threats, no foul output, abuse flagging | Settings change style; safety stays fixed |
 
+How it was built (GovTone 0.2):
+
+- **Providers** (`src/providers.js`): plain `fetch` with Server-Sent Events, so there is no build step. Claude uses structured outputs (`output_config.format` with a JSON schema); Gemini uses `responseSchema` with `propertyOrdering` so `rewrite` comes first.
+- **Streaming JSON** (`src/partial.js`): reads the `rewrite` string out of JSON that is still arriving and shows it live.
+- **Validation** (`src/schema.js`): every reply is parsed and checked against the schema, plus the rules a schema can't express (score 0–100, nothing empty).
+- **Guardrails** (`src/guards.js`): input (abuse in English, romanised Hindi and Devanagari; Aadhaar with Verhoeff checksum, PAN, mobile, email; injection phrases; word limits) and output (facts really present, no new numbers or dates, no new threats, no foul words, language match, no AI-tells).
+- **Engine** (`src/engine.js`): the retry message lists the exact failures. Not retried: a bad key, an unknown model, a refusal (retrying won't help), and missing inputs (an honest answer, not an error).
+- **Benchmark** (`benchmark/`): same code path as the side panel, with fallback off and personal-data masking on. Exports Markdown and CSV.
+- **Tests:** 31 Node tests with fake providers cover retry, fallback, local fallback, masking, guardrails and the streaming parser. The UI was checked in a real Chromium build of the extension with a mocked API stream.
+
+
 **Result.** _To fill in: results table, video link._
 
 **Reflection.** _More to add after the build and the benchmark._
@@ -36,6 +47,10 @@ The newest entry goes at the top.
 - Benchmark mode and everyday use are different: no fallback in tests, or the scores mix two models together.
 - Run each case more than once, because one lucky or unlucky reply can swing a table.
 - If a user can switch a safety rule off, it isn't a guardrail.
+- Testing found a gap: the local tone check gave an abusive draft 88/100, because tone rules don't look for insults. Abuse is now shown in the check as well. Lesson: test with adversarial inputs, not just typical ones.
+- Claude's structured outputs constrain the shape, so a valid-JSON rate near 100% is expected there. The interesting failures are about meaning (facts, language, threats), which only code checks catch.
+- Not every failure should be retried. A bad key or a refusal will fail again, so retrying only adds cost and delay.
+- A 20% length tolerance doesn't suit very short drafts: making "Sir, send data by tomorrow" polite naturally doubles it. The length check applies only to drafts of 40+ words.
 
 ---
 

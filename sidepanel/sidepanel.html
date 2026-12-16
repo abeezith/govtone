@@ -39,19 +39,43 @@
 
   <section>
     <div class="row">
-      <button id="rewrite" type="button" class="primary">Rewrite with Claude</button>
+      <button id="rewrite" type="button" class="primary">Rewrite</button>
       <span id="rw-status" class="muted"></span>
     </div>
-    <p class="muted small" id="key-note" hidden>Rewrite uses your own Claude API key. The draft is sent to Anthropic only when you press this button.</p>
-    <textarea id="result" rows="10" placeholder="The rewrite appears here. Edit it if you like." hidden></textarea>
+    <p class="muted small" id="key-note">Rewrite sends the draft to the model chosen in Settings, only when you press this button.</p>
+    <div id="input-notes"></div>
+    <div id="pii-confirm" class="notice" hidden>
+      <div id="pii-text"></div>
+      <div class="row">
+        <button id="pii-mask" type="button" class="primary">Mask and continue</button>
+        <button id="pii-send" type="button">Send as is</button>
+        <button id="pii-cancel" type="button">Cancel</button>
+      </div>
+    </div>
+    <textarea id="result" rows="10" placeholder="The rewrite appears here as it is written." hidden></textarea>
+    <div id="details" hidden>
+      <div id="nvc" class="nvc" hidden></div>
+      <div id="missing" class="notice" hidden></div>
+      <details id="changes-box"><summary>What changed</summary><ul id="changes"></ul></details>
+      <ul id="gate" class="gate"></ul>
+    </div>
     <div class="row" id="result-actions" hidden>
       <button id="insert" type="button">Replace in page</button>
       <button id="copy" type="button">Copy</button>
       <span id="result-score" class="pill"></span>
     </div>
+    <p id="run-info" class="muted small"></p>
   </section>
 
   <script src="../src/lint.js"></script>
+  <script src="../src/settings.js"></script>
+  <script src="../src/schema.js"></script>
+  <script src="../src/partial.js"></script>
+  <script src="../src/guards.js"></script>
+  <script src="../src/prompt.js"></script>
+  <script src="../src/providers.js"></script>
+  <script src="../src/engine.js"></script>
+  <script src="../src/metrics.js"></script>
   <script src="sidepanel.js"></script>
 </body>
 </html>
