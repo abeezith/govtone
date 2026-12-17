@@ -84,6 +84,7 @@ $('grab').addEventListener('click', async () => {
     }
     $('grab-status').textContent = `Got ${r.text.trim().split(/\s+/).length} words from ${r.host}.`;
     $('draft').value = r.text.trim();
+    grow($('draft'));
     render();
   } catch (e) {
     $('grab-status').textContent = `Cannot read this page (${(e && e.message) || 'blocked'}). Click the GovTone icon on this tab once, or paste the draft instead.`;
@@ -95,6 +96,8 @@ let current = null; // { result, settings }
 let streamT0 = 0, streamKey = '', chunks = 0;
 let devView = true;
 let lastRaw = '';
+// Text boxes grow with their text, so the whole draft and rewrite stay visible (no inner scrollbars in the demo).
+function grow(ta) { ta.style.height = 'auto'; ta.style.height = `${ta.scrollHeight + 4}px`; }
 function showRaw() { if ($('pretty').checked) GovToneJsonView.render($('raw'), lastRaw); else $('raw').textContent = lastRaw; }
 
 function el(tag, text, cls) { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; }
@@ -123,7 +126,7 @@ async function runRewrite(piiChoice) {
     const result = await GovToneEngine.rewrite({
       text, reader: $('reader').value, length: $('length').value, settings, piiChoice,
       onStatus: (m) => { $('rw-status').textContent = m; },
-      onRewrite: (t) => { $('result').hidden = false; $('result-title').hidden = false; $('result').value = t; },
+      onRewrite: (t) => { $('result').hidden = false; $('result-title').hidden = false; $('result').value = t; grow($('result')); },
       onRaw: (raw, model, tryNo) => {
         if (!streamT0 || streamKey !== model + tryNo) { streamT0 = performance.now(); streamKey = model + tryNo; chunks = 0; }
         chunks++;
@@ -160,6 +163,7 @@ async function runRewrite(piiChoice) {
       return;
     }
     $('result').value = result.data.rewrite;
+    grow($('result'));
     $('result').readOnly = false;
     $('rw-status').textContent = '';
     showDetails(result);
@@ -254,12 +258,22 @@ $('copy').addEventListener('click', async () => {
 });
 
 $('pretty').addEventListener('change', showRaw);
-$('open-demo').addEventListener('click', (e) => { e.preventDefault(); chrome.tabs.create({ url: chrome.runtime.getURL('sidepanel/sidepanel.html?demo') }); });
+// Wide view: Gmail on the left, GovTone in its own window on the right, side by side. Your draft comes along.
+$('open-demo').addEventListener('click', async (e) => {
+  e.preventDefault();
+  await chrome.storage.session.set({ pendingText: $('draft').value, pendingReader: $('reader').value, pendingLength: $('length').value });
+  const mail = await activeTab();
+  const W = screen.availWidth, H = screen.availHeight, L = screen.availLeft || 0, T = screen.availTop || 0;
+  const left = Math.round(W * 0.45);
+  await chrome.runtime.sendMessage({ type: 'govtone-wide', mailWindowId: mail && mail.windowId, mailTabId: mail && mail.id,
+    mailBox: { left: L, top: T, width: left, height: H }, panelBox: { left: L + left, top: T, width: W - left, height: H } });
+});
 $('open-settings').addEventListener('click', (e) => { e.preventDefault(); chrome.runtime.openOptionsPage(); });
 
 let t;
 $('draft').addEventListener('input', () => { clearTimeout(t); t = setTimeout(render, 200); });
-$('result').addEventListener('input', updateGate);
+$('result').addEventListener('input', () => { grow($('result')); updateGate(); });
+$('draft').addEventListener('input', () => grow($('draft')));
 for (const id of ['reader', 'length']) {
   $(id).addEventListener('change', () => {
     chrome.storage.local.set({ reader: $('reader').value, length: $('length').value });
@@ -278,8 +292,13 @@ for (const id of ['reader', 'length']) {
   $('rewrite').textContent = `Rewrite with ${name}`;
   if (!(st.primaryModel === 'gemini' ? st.geminiKey : st.claudeKey)) $('rewrite').title = 'Add your API key in Settings first.';
   const { pendingText } = await chrome.storage.session.get('pendingText');
+  const pend = await chrome.storage.session.get(['pendingReader', 'pendingLength']);
+  if (pend.pendingReader) $('reader').value = pend.pendingReader;
+  if (pend.pendingLength) $('length').value = pend.pendingLength;
+  chrome.storage.session.remove(['pendingReader', 'pendingLength']);
   if (pendingText) {
     $('draft').value = pendingText;
+    requestAnimationFrame(() => grow($('draft')));
     chrome.storage.session.remove('pendingText');
   }
   render();
