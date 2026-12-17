@@ -54,9 +54,11 @@ $('run').addEventListener('click', async () => {
   const total = models.length * runs * cases.length;
   let done = 0;
   try {
-    for (const model of models) {
-      for (let n = 1; n <= runs; n++) {
-        for (const c of cases) {
+    // Alternate the models on each email (Haiku, Gemini, Haiku, ...) so the free Gemini tier gets a rest
+    // between its calls and both models see the same conditions at the same time.
+    for (let n = 1; n <= runs; n++) {
+      for (const c of cases) {
+        for (const model of models) {
           if (controller.signal.aborted) throw new Error('Stopped.');
           $('status').textContent = `${model} · run ${n} · ${c.id}`;
           const settings = { ...base, primaryModel: isGemini(model) ? 'gemini' : model, geminiModel: isGemini(model) ? model : base.geminiModel, fallback: false, piiMode: 'mask', outputLanguage: 'same' };

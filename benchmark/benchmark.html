@@ -18,14 +18,14 @@
 </head>
 <body>
   <h1>GovTone benchmark</h1>
-  <p class="muted">Runs every email in the task set on two models, several times each, with fallback switched off so each model is scored on its own.
+  <p class="muted">Runs every email in the task set on two models, several times each, alternating the two models email by email, with fallback switched off so each model is scored on its own.
     It uses the same code as the side panel. Only synthetic emails are used. It runs only when you press Run.</p>
 
   <div class="grid">
     <label>Model A <input id="modelA" type="text" value="claude-haiku-5-5"></label>
     <label>Model B <input id="modelB" type="text" value=""></label>
     <label>Runs per email <input id="runs" type="number" min="1" max="10" value="3"></label>
-    <label>Pause between Gemini calls (ms) <input id="pause" type="number" min="0" value="4000"></label>
+    <label>Pause between Gemini calls (ms) <input id="pause" type="number" min="0" value="7000"></label>
     <label>Model A price in (US$/1M tokens) <input id="aIn" type="number" step="0.01" value="0.10"></label>
     <label>Model A price out (US$/1M tokens) <input id="aOut" type="number" step="0.01" value="0.50"></label>
     <label>Model B price in (US$/1M tokens) <input id="bIn" type="number" step="0.01" placeholder="from ai.google.dev/pricing"></label>
