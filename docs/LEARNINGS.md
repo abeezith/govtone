@@ -29,10 +29,16 @@ The newest entry goes at the top.
 | 12 | Bulleted or robotic drafts (bullets, headings, `**bold**`, fragments) are flagged locally and rewritten as full sentences. A bulleted rewrite is retried. Added a 17th benchmark email for this | Bullet lists and markdown are a strong sign of AI-written text in a personal email |
 | 13 | Settings save on change; keys have their own Save and Remove buttons and show as `sk-ant-…abcd` | User testing: changing one setting used to need both keys pasted again |
 | 14 | "Get text from page" fixed: after an update the old script left in open Gmail tabs was dead but blocked the new one; now a dead copy is replaced, Gmail/Outlook are injected on demand, and the compose box is found even if you didn't click in it | User testing: reading the compose box failed |
+| 15 | Developer view open by default (setting), next to the rewrite. "Wide view" opens the panel in a full tab with rewrite and JSON side by side, still reading from your Gmail tab | Demo video needs streaming and JSON visible at once |
+| 16 | Developer view JSON is formatted (indented, coloured keys/strings/numbers), even while half-streamed; a "Formatted" tick shows the raw stream | Easier to read and explain in the demo |
 | 17 | Wide view now splits the screen: Gmail window on the left (45%), GovTone window on the right with rewrite and JSON side by side; your draft, reader and length come along; closing GovTone puts Gmail back. Draft and rewrite boxes grow with their text | User testing: the first wide view hid Gmail and lost the draft |
 | 18 | First live benchmark run found two problems. (1) A real bug: Gemini's stream uses Windows line endings (`\r\n`), so the stream parser never split its events and every Gemini reply looked empty ("Unexpected end of JSON input"). Unit tests passed because the fake stream used `\n`. Fixed, with a CRLF test. (2) Gemini returned 503 "high demand". Overload, rate limits and dropped connections are now waited out (2, 5, 12 s) and resent, kept apart from the one schema retry. The benchmark reports them as **Service available**, and quality is judged only on runs that got an answer | Retrying a bad reply and retrying a busy server are different problems |
-| 16 | Developer view JSON is formatted (indented, coloured keys/strings/numbers), even while half-streamed; a "Formatted" tick shows the raw stream | Easier to read and explain in the demo |
-| 15 | Developer view open by default (setting), next to the rewrite. "Wide view" opens the panel in a full tab with rewrite and JSON side by side, still reading from your Gmail tab | Demo video needs streaming and JSON visible at once |
+| 19 | "may" and "march" count as dates only next to a day number ("5 May", "May 5") (0.2.6) | "May" is usually a verb; read as a month, it made good rewrites look as if they had invented a date |
+| 20 | Model picker in the side panel, including **Local only**: nothing leaves the device and the on-device check is the result (0.2.6) | Choose the model per email, and offer a fully private mode |
+| 21 | Rate limits (429) wait longer than overloads: the time the service asks for (Gemini `retryDelay`, Claude `retry-after`), else 20, 40, 60 s (0.2.6) | Free tiers limit requests per minute; a 2 s retry just hits the limit again |
+| 22 | The rewrite must be laid out as an email (greeting, blank line, two to four short paragraphs, closing line). A tone score under the threshold goes back to the model with the exact issues the local check found (0.2.7) | One block of text reads as machine output; "score too low" alone gives the model nothing to fix |
+| 23 | No placeholder for the sender's own name: the prompt says so, and any "[Your name]" line or missing input is removed in code (0.2.8–0.2.9) | The mail app adds the signature, so "[Your name]" locked Replace for a gap that isn't real |
+| 24 | Gemini thinking budget capped at 512 tokens, resent without it if a model rejects it. The benchmark alternates the models email by email, with a 7 s Gemini pause (0.2.8–0.2.9) | Default thinking made Flash take minutes per email; alternating rests the free tier and gives both models the same conditions |
 
 How it was built (GovTone 0.2):
 
@@ -42,10 +48,13 @@ How it was built (GovTone 0.2):
 - **Guardrails** (`src/guards.js`): input (abuse in English, romanised Hindi and Devanagari; Aadhaar with Verhoeff checksum, PAN, mobile, email; injection phrases; word limits) and output (facts really present, no new numbers or dates, no new threats, no foul words, language match, no AI-tells).
 - **Engine** (`src/engine.js`): the retry message lists the exact failures. Not retried: a bad key, an unknown model, a refusal (retrying won't help), and missing inputs (an honest answer, not an error).
 - **Benchmark** (`benchmark/`): same code path as the side panel, with fallback off and personal-data masking on. Exports Markdown and CSV.
-- **Tests:** 31 Node tests with fake providers cover retry, fallback, local fallback, masking, guardrails and the streaming parser. The UI was checked in a real Chromium build of the extension with a mocked API stream.
+- **Tests:** 40 Node tests (31 at 0.2.0) with fake providers cover retry, fallback, local fallback, masking, guardrails and the streaming parser. The UI was checked in a real Chromium build of the extension with a mocked API stream.
 
 
-**Result.** _To fill in: results table, video link._
+**Result.**
+- Nine versions in one day (0.2.1 to 0.2.9), 40 tests passing.
+- Videos: _add the YouTube links for the demo and the 3-minute "Best Day" film._
+- Benchmark: _add the results table (success %, valid-JSON %, guardrail pass %, median and p90 latency, cost) when the run is complete._
 
 **Reflection.** _More to add after the build and the benchmark._
 - Models are fast but sometimes wrong, so design for it. Use streaming for feedback, a schema for shape, validation and a retry for reliability, and benchmarks to choose with evidence.
@@ -62,6 +71,11 @@ How it was built (GovTone 0.2):
 - Mocks only prove what you put in them. The first real Gemini call exposed a line-ending bug that 33 passing tests had missed. Make test fixtures from a real captured response where possible.
 - Separate "the model gave a bad answer" from "the service didn't answer". Mixing them would make Gemini look worse at writing when it was only busy.
 - Not every failure should be retried. A bad key or a refusal will fail again, so retrying only adds cost and delay.
+- Word lists need context. "May" is usually a verb, so a fact check built on a plain list of month names blocked good rewrites. Test checks on real sentences, not just the words they look for.
+- When a check fails, give the model the reason in detail. "Score too low" fixes nothing; the exact issues from the local check do.
+- Don't ask for what the system already has. The mail app adds the signature, so a "[Your name]" gap was noise that locked Replace.
+- Tune the model to the job. A tone rewrite needs little reasoning, and default thinking made Gemini Flash take minutes per email.
+- A fair benchmark runs both models under the same conditions at the same time. Alternating them also kept the free tier within its limits.
 - A 20% length tolerance doesn't suit very short drafts: making "Sir, send data by tomorrow" polite naturally doubles it. The length check applies only to drafts of 40+ words.
 
 ---
