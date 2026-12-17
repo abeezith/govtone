@@ -9,7 +9,11 @@
   const GEMINI_URL = (model) => `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
 
   class ProviderError extends Error {
-    constructor(message, { status, retryable } = {}) { super(message); this.status = status; this.retryable = !!retryable; }
+    constructor(message, { status, retryable, transient } = {}) {
+      super(message); this.status = status; this.retryable = !!retryable;
+      // Transient = the service, not the reply, failed (overload, rate limit, network). Waiting and resending helps.
+      this.transient = transient !== undefined ? !!transient : [429, 500, 502, 503, 504, 529].includes(status);
+    }
   }
 
   /** Reads an SSE response body and calls onEvent(parsedJson) for each "data:" line. */
@@ -20,16 +24,20 @@
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
-      buf += dec.decode(value, { stream: true });
+      // Gemini ends lines with \r\n, Claude with \n. Normalise, or Gemini events are never split out.
+      buf = (buf + dec.decode(value, { stream: true })).replace(/\r\n?/g, '\n');
       let i;
       while ((i = buf.indexOf('\n\n')) >= 0) {
-        const chunk = buf.slice(0, i);
+        handle(buf.slice(0, i));
         buf = buf.slice(i + 2);
-        for (const line of chunk.split('\n')) {
-          if (!line.startsWith('data:')) continue;
-          const d = line.slice(5).trim();
-          if (d && d !== '[DONE]') onEvent(JSON.parse(d));
-        }
+      }
+    }
+    if (buf.trim()) handle(buf); // last event without a trailing blank line
+    function handle(chunk) {
+      for (const line of chunk.split('\n')) {
+        if (!line.startsWith('data:')) continue;
+        const d = line.slice(5).trim();
+        if (d && d !== '[DONE]') onEvent(JSON.parse(d));
       }
     }
   }
@@ -40,6 +48,7 @@
     if (res.status === 401 || res.status === 403) throw new ProviderError(`${who} rejected the API key. Check it in settings.`, { status: res.status });
     if (res.status === 404) throw new ProviderError(`${who} does not know this model: ${msg}`, { status: 404 });
     if (res.status === 429) throw new ProviderError(`${who} rate limit reached. Wait a minute and try again.`, { status: 429, retryable: true });
+    if (res.status === 503 || res.status === 529) throw new ProviderError(`${who} is overloaded right now (${res.status}). ${msg}`, { status: res.status, retryable: true });
     throw new ProviderError(`${who} error ${res.status}: ${msg}`, { status: res.status, retryable: res.status >= 500 });
   }
 
@@ -92,7 +101,7 @@
     const body = {
       systemInstruction: { parts: [{ text: system }] },
       contents: messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
-      generationConfig: { responseMimeType: 'application/json', responseSchema: schemaApi.toGemini(schemaApi.SCHEMA), maxOutputTokens: 4000 }
+      generationConfig: { responseMimeType: 'application/json', responseSchema: schemaApi.toGemini(schemaApi.SCHEMA), maxOutputTokens: 8192 } // thinking tokens count against this on Gemini
     };
     const res = await fetch(GEMINI_URL(model), {
       method: 'POST',
@@ -121,6 +130,7 @@
         usage.output = (ev.usageMetadata.candidatesTokenCount || 0) + (ev.usageMetadata.thoughtsTokenCount || 0);
       }
     });
+    if (!text && !stop) throw new ProviderError('Gemini closed the stream without a reply.', { retryable: true, transient: true });
     if (stop === 'SAFETY' || stop === 'PROHIBITED_CONTENT') throw new ProviderError('Gemini declined to rewrite this draft.');
     if (stop === 'MAX_TOKENS') throw new ProviderError('The reply was cut off before it finished.', { retryable: true });
     return { text, model: used, usage, ttftMs, latencyMs: performance.now() - t0, stop };

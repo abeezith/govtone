@@ -30,6 +30,7 @@ The newest entry goes at the top.
 | 13 | Settings save on change; keys have their own Save and Remove buttons and show as `sk-ant-…abcd` | User testing: changing one setting used to need both keys pasted again |
 | 14 | "Get text from page" fixed: after an update the old script left in open Gmail tabs was dead but blocked the new one; now a dead copy is replaced, Gmail/Outlook are injected on demand, and the compose box is found even if you didn't click in it | User testing: reading the compose box failed |
 | 17 | Wide view now splits the screen: Gmail window on the left (45%), GovTone window on the right with rewrite and JSON side by side; your draft, reader and length come along; closing GovTone puts Gmail back. Draft and rewrite boxes grow with their text | User testing: the first wide view hid Gmail and lost the draft |
+| 18 | First live benchmark run found two problems. (1) A real bug: Gemini's stream uses Windows line endings (`\r\n`), so the stream parser never split its events and every Gemini reply looked empty ("Unexpected end of JSON input"). Unit tests passed because the fake stream used `\n`. Fixed, with a CRLF test. (2) Gemini returned 503 "high demand". Overload, rate limits and dropped connections are now waited out (2, 5, 12 s) and resent, kept apart from the one schema retry. The benchmark reports them as **Service available**, and quality is judged only on runs that got an answer | Retrying a bad reply and retrying a busy server are different problems |
 | 16 | Developer view JSON is formatted (indented, coloured keys/strings/numbers), even while half-streamed; a "Formatted" tick shows the raw stream | Easier to read and explain in the demo |
 | 15 | Developer view open by default (setting), next to the rewrite. "Wide view" opens the panel in a full tab with rewrite and JSON side by side, still reading from your Gmail tab | Demo video needs streaming and JSON visible at once |
 
@@ -58,6 +59,8 @@ How it was built (GovTone 0.2):
 - User testing finds what unit tests don't: the settings page made keys look unsaved, so the user re-entered them on every change. Show saved state clearly, and save each thing on its own.
 - Streaming is hard to see when the model is fast and the email is short. The developer view (raw JSON growing live, plus one line per attempt) makes it visible and proves the schema check ran.
 - Extensions have a lifecycle trap: updating an extension orphans its scripts in already-open tabs. A "loaded already" flag must check the old copy still works, or every update breaks until the tab is refreshed.
+- Mocks only prove what you put in them. The first real Gemini call exposed a line-ending bug that 33 passing tests had missed. Make test fixtures from a real captured response where possible.
+- Separate "the model gave a bad answer" from "the service didn't answer". Mixing them would make Gemini look worse at writing when it was only busy.
 - Not every failure should be retried. A bad key or a refusal will fail again, so retrying only adds cost and delay.
 - A 20% length tolerance doesn't suit very short drafts: making "Sir, send data by tomorrow" polite naturally doubles it. The length check applies only to drafts of 40+ words.
 

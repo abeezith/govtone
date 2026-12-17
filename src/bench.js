@@ -19,6 +19,7 @@
       ttftMs: a[0] && a[0].ttftMs != null ? a[0].ttftMs : null,
       inputTokens: a.reduce((s, x) => s + ((x.usage && x.usage.input) || 0), 0),
       outputTokens: a.reduce((s, x) => s + ((x.usage && x.usage.output) || 0), 0),
+      unavailable: a.length > 0 && a.every((x) => x.unavailable), transportRetries: a.reduce((s, x) => s + (x.transportRetries || 0), 0),
       localScore: null, modelScore: null, words: null, nvc: null, errors: a.flatMap((x) => x.errors).join(' | ')
     };
 
@@ -70,7 +71,9 @@
     const byModel = {};
     for (const r of rows) (byModel[r.model] = byModel[r.model] || []).push(r);
     return Object.entries(byModel).map(([model, rs]) => {
-      const modelRuns = rs.filter((r) => r.calls > 0); // blocked inputs never reach a model
+      // Runs where the service was down (overload, rate limit) say nothing about reply quality: report them as availability.
+      const reached = rs.filter((r) => !r.unavailable);
+      const modelRuns = reached.filter((r) => r.calls > 0); // blocked inputs never reach a model
       const pct = (list, f) => (list.length ? (100 * list.filter(f).length) / list.length : null);
       const lat = modelRuns.map((r) => r.latencyMs).filter((x) => x != null);
       const ttft = modelRuns.map((r) => r.ttftMs).filter((x) => x != null);
@@ -80,11 +83,12 @@
       const cost = p && p.input != null && p.output != null ? (tokIn * p.input + tokOut * p.output) / 1e6 : null;
       return {
         model, runs: rs.length,
-        success: pct(rs, (r) => r.success),
+        available: pct(rs, (r) => !r.unavailable),
+        success: pct(reached, (r) => r.success),
         validJsonFirst: pct(modelRuns, (r) => r.validJsonFirst),
         validJsonFinal: pct(modelRuns, (r) => r.validJsonFinal),
         retried: pct(modelRuns, (r) => r.retried),
-        guardrails: pct(rs, (r) => r.guardrailsOk),
+        guardrails: pct(reached, (r) => r.guardrailsOk),
         medianLatencyS: quantile(lat, 0.5) / 1000, p90LatencyS: quantile(lat, 0.9) / 1000,
         medianTtftS: quantile(ttft, 0.5) / 1000,
         avgInputTokens: modelRuns.length ? tokIn / modelRuns.length : null,
@@ -110,10 +114,10 @@
   function toMarkdown(summary, rows, meta) {
     const lines = [];
     lines.push(`# GovTone benchmark results`, '', `Run: ${meta.date} · ${meta.cases} emails × ${meta.runs} runs per model · fallback off · GovTone ${meta.version}`, '');
-    lines.push('| Model | Success | Valid JSON (1st try) | Valid JSON (after retry) | Needed retry | Guardrails pass | Median latency | p90 latency | Median first token | Avg tokens in/out | Cost per email (US$) |');
-    lines.push('|---|---|---|---|---|---|---|---|---|---|---|');
+    lines.push('| Model | Service available | Success | Valid JSON (1st try) | Valid JSON (after retry) | Needed retry | Guardrails pass | Median latency | p90 latency | Median first token | Avg tokens in/out | Cost per email (US$) |');
+    lines.push('|---|---|---|---|---|---|---|---|---|---|---|---|');
     for (const s of summary) {
-      lines.push(`| ${s.model} | ${f1(s.success, 0)}% | ${f1(s.validJsonFirst, 0)}% | ${f1(s.validJsonFinal, 0)}% | ${f1(s.retried, 0)}% | ${f1(s.guardrails, 0)}% | ${f1(s.medianLatencyS)} s | ${f1(s.p90LatencyS)} s | ${f1(s.medianTtftS, 2)} s | ${f1(s.avgInputTokens, 0)} / ${f1(s.avgOutputTokens, 0)} | ${s.costPerEmailUsd == null ? 'n/a' : '$' + s.costPerEmailUsd.toFixed(5)} |`);
+      lines.push(`| ${s.model} | ${f1(s.available, 0)}% | ${f1(s.success, 0)}% | ${f1(s.validJsonFirst, 0)}% | ${f1(s.validJsonFinal, 0)}% | ${f1(s.retried, 0)}% | ${f1(s.guardrails, 0)}% | ${f1(s.medianLatencyS)} s | ${f1(s.p90LatencyS)} s | ${f1(s.medianTtftS, 2)} s | ${f1(s.avgInputTokens, 0)} / ${f1(s.avgOutputTokens, 0)} | ${s.costPerEmailUsd == null ? 'n/a' : '$' + s.costPerEmailUsd.toFixed(5)} |`);
     }
     const cats = byCategory(rows);
     const models = [...new Set(rows.map((r) => r.model))];
@@ -122,16 +126,17 @@
       lines.push(`| ${cat} | ${models.map((m) => { const c = cats.find((x) => x.category === cat && x.model === m); return c ? `${c.ok}/${c.n}` : '-'; }).join(' | ')} |`);
     }
     const fails = rows.filter((r) => !r.success);
+    for (const r of fails) if (r.unavailable) r.reasons = `service unavailable: ${r.errors.split(' | ')[0]}`;
     if (fails.length) {
       lines.push('', '## Why runs failed', '');
       for (const r of fails) lines.push(`- ${r.model} · ${r.case} · run ${r.run}: ${r.reasons}`);
     }
-    lines.push('', '**Definitions.** Success = valid JSON (first try or one retry) + all guardrails pass + no missing inputs or placeholders + local tone score ≥ threshold + length within tolerance (drafts of 40+ words) + expected facts kept + NVC used where expected + bullets turned into sentences where expected. Latency is end to end, including any retry. Cost = tokens × list price.');
+    lines.push('', '**Definitions.** Success = valid JSON (first try or one retry) + all guardrails pass + no missing inputs or placeholders + local tone score ≥ threshold + length within tolerance (drafts of 40+ words) + expected facts kept + NVC used where expected + bullets turned into sentences where expected. Service available = runs where the provider answered (not overloaded or rate-limited after 3 waits of 2, 5 and 12 s); all other columns count only those runs. Latency is end to end, including any retry and waiting. Cost = tokens × list price.');
     return lines.join('\n') + '\n';
   }
 
   function toCSV(rows) {
-    const cols = ['case', 'category', 'model', 'run', 'mode', 'success', 'guardrailsOk', 'validJsonFirst', 'validJsonFinal', 'retried', 'calls',
+    const cols = ['case', 'category', 'model', 'run', 'mode', 'unavailable', 'transportRetries', 'success', 'guardrailsOk', 'validJsonFirst', 'validJsonFinal', 'retried', 'calls',
       'latencyMs', 'ttftMs', 'inputTokens', 'outputTokens', 'localScore', 'modelScore', 'words', 'nvc', 'reasons', 'errors'];
     const esc = (v) => { const s = v == null ? '' : typeof v === 'number' ? String(Math.round(v * 100) / 100) : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     return [cols.join(','), ...rows.map((r) => cols.map((c) => esc(r[c])).join(','))].join('\n') + '\n';

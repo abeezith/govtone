@@ -11,6 +11,26 @@
   const Lint = isNode ? require('./lint.js') : root.GovToneLint;
   const DefaultProviders = isNode ? require('./providers.js') : root.GovToneProviders;
 
+  const sleep = (ms, signal) => new Promise((resolve, reject) => {
+    const t = setTimeout(resolve, ms);
+    if (signal) signal.addEventListener('abort', () => { clearTimeout(t); reject(new Error('Stopped.')); }, { once: true });
+  });
+  const BACKOFF_MS = [2000, 5000, 12000];
+
+  /** Resends the same request when the service (not the reply) failed: overload, rate limit, dropped connection. */
+  async function withBackoff(a, opts, status, call) {
+    a.transportRetries = 0;
+    for (let i = 0; ; i++) {
+      try { return await call(); } catch (e) {
+        const transient = e.transient || e instanceof TypeError; // TypeError = "Failed to fetch"
+        if (!transient || i >= BACKOFF_MS.length || (opts.signal && opts.signal.aborted)) { if (transient) e.unavailable = true; throw e; }
+        a.transportRetries++;
+        status(`${e.message.split('.')[0]}. Waiting ${BACKOFF_MS[i] / 1000} s and trying again…`);
+        await sleep(BACKOFF_MS[i], opts.signal);
+      }
+    }
+  }
+
   function geminiModel(settings) { return settings.geminiModel || 'gemini-flash-latest'; }
   function isGemini(m) { return m === 'gemini' || /^gemini/.test(m); }
 
@@ -71,15 +91,16 @@
         attempts.push(a);
         let out;
         try {
-          out = await provider({
+          out = await withBackoff(a, opts, status, () => provider({
             key, model, system: req.system, messages, signal: opts.signal,
             onText: (raw) => {
               if (opts.onRaw) opts.onRaw(raw, model, tryNo);
               if (opts.onRewrite) opts.onRewrite(Guards.unmask(Partial.partialRewrite(raw), piiMap));
             }
-          });
+          }));
         } catch (e) {
           a.errors.push(e.message);
+          a.unavailable = !!e.unavailable;
           lastError = e;
           if (opts.onAttempt) opts.onAttempt({ ...a });
           // Bad key, unknown model or refusal: retrying the same model won't help.
@@ -114,7 +135,7 @@
     return { mode: 'local', lint: Lint.lint(text, { reader, length }), attempts, input, piiAction, expectedLanguage, sentHasPII: Guards.findPII(sendText).length > 0, error: [...new Set(attempts.flatMap((x) => x.errors))].join(' ') || (lastError && lastError.message) };
   }
 
-  const api = { rewrite, modelOrder };
+  const api = { rewrite, modelOrder, BACKOFF_MS };
   if (isNode) module.exports = api;
   else root.GovToneEngine = api;
 })(typeof self !== 'undefined' ? self : this);

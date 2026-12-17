@@ -239,3 +239,32 @@ test('JSON view pretty-prints complete and half-streamed JSON', () => {
   assert.strictEqual(partial[4].c, 's');
   assert.strictEqual(partial[partial.length - 1].t, '"x', 'unfinished string is shown as it arrives');
 });
+
+test('Gemini SSE with CRLF line endings is parsed', async () => {
+  const sse = 'data: {"candidates":[{"content":{"parts":[{"text":"{\\"rewrite\\": \\"Hi"}]}}]}\r\n\r\n' +
+    'data: {"candidates":[{"content":{"parts":[{"text":"\\"}"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":50,"candidatesTokenCount":7,"thoughtsTokenCount":3}}\r\n\r\n';
+  const orig = global.fetch;
+  global.fetch = async () => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(sse)); c.close(); } }), { status: 200 });
+  try {
+    const out = await Providers.gemini({ key: 'g', model: 'gemini-x', system: 's', messages: [{ role: 'user', content: 'u' }] });
+    assert.strictEqual(out.text, '{"rewrite": "Hi"}');
+    assert.deepStrictEqual(out.usage, { input: 50, output: 10 });
+  } finally { global.fetch = orig; }
+});
+
+test('overload (503) is waited out and resent, not counted as a bad reply', async () => {
+  Engine.BACKOFF_MS.splice(0, 3, 1, 1, 1);
+  const busy = new Providers.ProviderError('Gemini is overloaded right now (503).', { status: 503, retryable: true });
+  const gemini = fake([busy, busy, GOOD]);
+  const r = await Engine.rewrite({ text: DRAFT, reader: 'partner', length: 'short', settings: { ...SETTINGS, primaryModel: 'gemini' }, fallback: false, providers: { claude: fake([]), gemini } });
+  assert.strictEqual(r.mode, 'model');
+  assert.strictEqual(r.attempts.length, 1);
+  assert.strictEqual(r.attempts[0].transportRetries, 2);
+  const down = await Engine.rewrite({ text: DRAFT, reader: 'partner', length: 'short', settings: { ...SETTINGS, primaryModel: 'gemini' }, fallback: false, providers: { claude: fake([]), gemini: fake([busy, busy, busy, busy, busy, busy, busy, busy]) } });
+  assert.strictEqual(down.mode, 'local');
+  const row = Bench.evaluate({ id: 'x', category: 'c', text: DRAFT, expect: {} }, down, SETTINGS, { model: 'gemini-x', n: 1 });
+  assert.strictEqual(row.unavailable, true);
+  const s = Bench.summarise([row], {});
+  assert.strictEqual(s[0].available, 0);
+  assert.strictEqual(s[0].success, null, 'quality is not judged on runs that never got an answer');
+});
