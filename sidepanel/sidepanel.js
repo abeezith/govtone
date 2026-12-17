@@ -247,7 +247,6 @@ function updateGate() {
   });
   const done = $('missing-done');
   const checks = g.checks.map((c) => (c.id === 'missing_inputs' && done && done.checked ? { ...c, ok: true } : c));
-  checks.push({ id: 'score', label: `Tone score at least ${settings.scoreThreshold}`, ok: g.localScore >= settings.scoreThreshold, detail: `Now ${g.localScore}` });
   $('gate').replaceChildren(...checks.map((c) => {
     const li = el('li', c.label, c.ok ? '' : 'fail');
     if (!c.ok && c.detail) li.append(el('span', ` (${c.detail})`, 'd'));

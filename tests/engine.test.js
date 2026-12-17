@@ -297,3 +297,15 @@ test('rate limit waits the time the provider asks for', async () => {
   await E.rewrite({ text: 'Please share the ANC report for the block by Friday so we can review it.', reader: 'senior', length: 'same', settings, providers, onStatus: (m) => waits.push(m) });
   assert.ok(waits.some((m) => /Waiting 0 s/.test(m)));
 });
+
+test('a one-block rewrite fails the layout check and is sent back with the reason', () => {
+  const G = require('../src/guards.js');
+  const base = { tone_score: 90, changes: [], facts_kept: [], missing_inputs: [], nvc: null, nvc_reason: 'n/a' };
+  const opts = { reader: 'partner', length: 'medium', settings: require('../src/settings.js').DEFAULTS, expectedLanguage: 'en' };
+  const block = 'Dear Ravi, thank you for the update on the ANC camp. May I request the block-wise list of mothers who missed their second visit, so that we can plan the home visits for the coming week with the ASHAs and the ANMs in each block. Regards, Asha';
+  const r = G.checkOutput({ ...base, rewrite: block }, block, opts);
+  assert.ok(!r.checks.find((c) => c.id === 'layout').ok);
+  assert.ok(r.retryErrors.some((e) => /Laid out as an email/.test(e)));
+  const laid = block.replace('Dear Ravi, ', 'Dear Ravi,\n\n').replace(' May I', '\n\nMay I').replace(' Regards, Asha', '\n\nRegards,\nAsha');
+  assert.ok(G.checkOutput({ ...base, rewrite: laid }, laid, opts).checks.find((c) => c.id === 'layout').ok);
+});

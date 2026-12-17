@@ -167,6 +167,17 @@
     const tells = lint.issues.filter((i) => i.rule === 'ai-tell');
     add('ai_tells', 'No AI-sounding phrases', !tells.length, `Found: ${tells.map((t) => t.match || t.message).join('; ')}`, true);
 
+    // The same local tone check the user sees. Send the model the exact issues, so the retry can fix them.
+    const threshold = (settings && settings.scoreThreshold) || 85;
+    const top = lint.issues.filter((i) => i.rule !== 'ai-tell').slice(0, 5)
+      .map((i) => `${i.message}${i.match ? ` ("${i.match}")` : ''}${i.fix ? `: ${i.fix}` : ''}`);
+    add('score', `Tone score at least ${threshold}`, lint.score >= threshold, `Now ${lint.score}. ${top.join(' ')}`, true);
+
+    // Laid out like a typed email: greeting, short paragraphs, sign-off, each on its own lines.
+    const paras = rewrite.split(/\n\s*\n/).filter((p) => p.trim()).length;
+    add('layout', 'Laid out as an email', lint.stats.words < 40 || paras >= 3,
+      'It is one block of text. Put the greeting on its own line, leave a blank line between short paragraphs, and put the closing and name on their own lines.', true);
+
     return {
       checks,
       ok: checks.every((c) => c.ok),
