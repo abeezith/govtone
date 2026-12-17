@@ -50,7 +50,13 @@ function render() {
   }
 }
 
+const MAIL_TABS = ['https://mail.google.com/*', 'https://outlook.office.com/*', 'https://outlook.office365.com/*', 'https://outlook.live.com/*'];
 async function activeTab() {
+  // In the wide view this page is its own tab, so use the mail tab you used most recently.
+  if (document.body.classList.contains('demo')) {
+    const mail = await chrome.tabs.query({ url: MAIL_TABS });
+    if (mail.length) return mail.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0];
+  }
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   return tab;
 }
@@ -59,12 +65,13 @@ async function sendToTab(msg) {
   const tab = await activeTab();
   if (!tab) throw new Error('No active tab.');
   try {
-    return await chrome.tabs.sendMessage(tab.id, msg);
-  } catch {
-    // Not a Gmail/Outlook page: inject on demand (needs the activeTab grant from clicking the toolbar icon).
-    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['src/content.js'] });
-    return await chrome.tabs.sendMessage(tab.id, msg);
-  }
+    const r = await chrome.tabs.sendMessage(tab.id, msg);
+    if (r) return r;
+  } catch { /* no working script in the tab yet: inject below */ }
+  // The tab was open before GovTone was installed or updated, or it is not Gmail/Outlook. Inject now.
+  // Gmail/Outlook are allowed in the manifest; other sites need the GovTone icon clicked on that tab first.
+  await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['src/content.js'] });
+  return await chrome.tabs.sendMessage(tab.id, msg);
 }
 
 $('grab').addEventListener('click', async () => {
@@ -72,19 +79,21 @@ $('grab').addEventListener('click', async () => {
   try {
     const r = await sendToTab({ type: 'govtone-read' });
     if (!r || !r.found || !r.text.trim()) {
-      $('grab-status').textContent = 'Click inside the compose box first, then try again.';
+      $('grab-status').textContent = r && r.found ? 'The compose box is empty. Type or paste your draft there first.' : 'No compose box found. Open a draft (Compose or Reply), click inside it, then try again.';
       return;
     }
+    $('grab-status').textContent = `Got ${r.text.trim().split(/\s+/).length} words from ${r.host}.`;
     $('draft').value = r.text.trim();
     render();
-  } catch {
-    $('grab-status').textContent = 'Cannot read this page. Paste the draft instead.';
+  } catch (e) {
+    $('grab-status').textContent = `Cannot read this page (${(e && e.message) || 'blocked'}). Click the GovTone icon on this tab once, or paste the draft instead.`;
   }
 });
 
 // ---------- rewrite: stream, validate, gate ----------
 let current = null; // { result, settings }
 let streamT0 = 0, streamKey = '', chunks = 0;
+let devView = true;
 
 function el(tag, text, cls) { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; }
 
@@ -112,11 +121,11 @@ async function runRewrite(piiChoice) {
     const result = await GovToneEngine.rewrite({
       text, reader: $('reader').value, length: $('length').value, settings, piiChoice,
       onStatus: (m) => { $('rw-status').textContent = m; },
-      onRewrite: (t) => { $('result').hidden = false; $('result').value = t; },
+      onRewrite: (t) => { $('result').hidden = false; $('result-title').hidden = false; $('result').value = t; },
       onRaw: (raw, model, tryNo) => {
         if (!streamT0 || streamKey !== model + tryNo) { streamT0 = performance.now(); streamKey = model + tryNo; chunks = 0; }
         chunks++;
-        $('raw-box').hidden = false;
+        $('raw-box').hidden = !devView;
         $('raw').textContent = raw;
         $('raw').scrollTop = $('raw').scrollHeight;
         $('stream-stats').textContent = `Streaming from ${model} (attempt ${tryNo}): ${chunks} chunks, ${raw.length} characters received…`;
@@ -241,6 +250,7 @@ $('copy').addEventListener('click', async () => {
   $('rw-status').textContent = 'Copied.';
 });
 
+$('open-demo').addEventListener('click', (e) => { e.preventDefault(); chrome.tabs.create({ url: chrome.runtime.getURL('sidepanel/sidepanel.html?demo') }); });
 $('open-settings').addEventListener('click', (e) => { e.preventDefault(); chrome.runtime.openOptionsPage(); });
 
 let t;
@@ -258,6 +268,8 @@ for (const id of ['reader', 'length']) {
   if (s.reader) $('reader').value = s.reader;
   if (s.length) $('length').value = s.length;
   const st = await GovToneSettings.load();
+  devView = st.devView !== false;
+  if (new URLSearchParams(location.search).has('demo')) document.body.classList.add('demo');
   const name = st.primaryModel === 'gemini' ? 'Gemini Flash' : (GovToneSettings.CLAUDE_MODELS[st.primaryModel] || st.primaryModel).split(' (')[0];
   $('rewrite').textContent = `Rewrite with ${name}`;
   if (!(st.primaryModel === 'gemini' ? st.geminiKey : st.claudeKey)) $('rewrite').title = 'Add your API key in Settings first.';

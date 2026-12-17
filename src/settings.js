@@ -12,7 +12,8 @@
     maxWords: 1500,
     scoreThreshold: 85,
     lengthTolerance: 20, // percent, used for success scoring
-    lengthCheckMinWords: 40 // short drafts naturally grow when made polite, so skip the length check below this
+    lengthCheckMinWords: 40,
+    devView: true // show the streamed JSON next to the rewrite (for demos and debugging) // short drafts naturally grow when made polite, so skip the length check below this
   };
 
   const CLAUDE_MODELS = {

@@ -20,6 +20,7 @@ async function show() {
   const s = await GovToneSettings.load();
   for (const f of FIELDS) $(f).value = s[f];
   $('fallback').checked = !!s.fallback;
+  $('devView').checked = s.devView !== false;
   showKey('claudeState', 'apiKey', s.claudeKey);
   showKey('geminiState', 'geminiKey', s.geminiKey);
   const { [GovToneMetrics.KEY]: log = [] } = await chrome.storage.local.get(GovToneMetrics.KEY);
@@ -30,7 +31,7 @@ async function show() {
 }
 
 async function saveSetting(f) {
-  const v = f === 'fallback' ? $('fallback').checked : NUMBERS.has(f) ? Number($(f).value) : $(f).value.trim();
+  const v = f === 'fallback' || f === 'devView' ? $(f).checked : NUMBERS.has(f) ? Number($(f).value) : $(f).value.trim();
   if (f === 'scoreThreshold' && (v < 0 || v > 100)) return say('Tone score must be from 0 to 100.');
   if ((f === 'minWords' || f === 'maxWords') && Number($('minWords').value) >= Number($('maxWords').value)) return say('Minimum words must be less than maximum.');
   if (NUMBERS.has(f) && !Number.isFinite(v)) return say('Enter a number.');
@@ -38,7 +39,7 @@ async function saveSetting(f) {
   say('Saved.');
 }
 
-for (const f of [...FIELDS, 'fallback']) $(f).addEventListener('change', () => saveSetting(f));
+for (const f of [...FIELDS, 'fallback', 'devView']) $(f).addEventListener('change', () => saveSetting(f));
 
 async function saveKey(inputId, storeKey, check) {
   const k = $(inputId).value.trim();

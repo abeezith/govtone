@@ -35,3 +35,13 @@ ul.gate li .d { color: var(--muted); }
 #changes { font-size: 12px; padding-left: 18px; }
 #raw { background: #0f172a; color: #e2e8f0; font: 11px/1.4 ui-monospace, Consolas, monospace; padding: 8px; border-radius: 6px; white-space: pre-wrap; word-break: break-word; max-height: 320px; overflow: auto; }
 #attempt-log { padding-left: 18px; margin: 4px 0; } #attempt-log .bad { color: var(--high); } #attempt-log .good { color: #067647; }
+#compare { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.pane-title { font-size: 12px; font-weight: 600; color: var(--muted); margin-top: 6px; cursor: pointer; }
+#compare #result { min-height: 260px; }
+#compare #raw { min-height: 180px; max-height: 420px; }
+/* Wide panel (drag its edge) or the full-page demo view: rewrite and JSON side by side. */
+@media (min-width: 620px) {
+  #compare { grid-template-columns: 1fr 1fr; align-items: start; }
+  #compare #raw { min-height: 260px; max-height: 60vh; }
+}
+body.demo { max-width: 1100px; margin: 0 auto; padding: 16px 20px; }

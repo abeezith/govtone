@@ -28,6 +28,8 @@ The newest entry goes at the top.
 | 11 | Settings: output language, personal-data mode, length limits, model and fallback, score threshold, length tolerance. Fixed: injection protection, no invented facts, no new promises or threats, no foul output, abuse flagging | Settings change style; safety stays fixed |
 | 12 | Bulleted or robotic drafts (bullets, headings, `**bold**`, fragments) are flagged locally and rewritten as full sentences. A bulleted rewrite is retried. Added a 17th benchmark email for this | Bullet lists and markdown are a strong sign of AI-written text in a personal email |
 | 13 | Settings save on change; keys have their own Save and Remove buttons and show as `sk-ant-…abcd` | User testing: changing one setting used to need both keys pasted again |
+| 14 | "Get text from page" fixed: after an update the old script left in open Gmail tabs was dead but blocked the new one; now a dead copy is replaced, Gmail/Outlook are injected on demand, and the compose box is found even if you didn't click in it | User testing: reading the compose box failed |
+| 15 | Developer view open by default (setting), next to the rewrite. "Wide view" opens the panel in a full tab with rewrite and JSON side by side, still reading from your Gmail tab | Demo video needs streaming and JSON visible at once |
 
 How it was built (GovTone 0.2):
 
@@ -53,6 +55,7 @@ How it was built (GovTone 0.2):
 - Claude's structured outputs constrain the shape, so a valid-JSON rate near 100% is expected there. The interesting failures are about meaning (facts, language, threats), which only code checks catch.
 - User testing finds what unit tests don't: the settings page made keys look unsaved, so the user re-entered them on every change. Show saved state clearly, and save each thing on its own.
 - Streaming is hard to see when the model is fast and the email is short. The developer view (raw JSON growing live, plus one line per attempt) makes it visible and proves the schema check ran.
+- Extensions have a lifecycle trap: updating an extension orphans its scripts in already-open tabs. A "loaded already" flag must check the old copy still works, or every update breaks until the tab is refreshed.
 - Not every failure should be retried. A bad key or a refusal will fail again, so retrying only adds cost and delay.
 - A 20% length tolerance doesn't suit very short drafts: making "Sir, send data by tomorrow" polite naturally doubles it. The length check applies only to drafts of 40+ words.
 
