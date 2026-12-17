@@ -309,3 +309,10 @@ test('a one-block rewrite fails the layout check and is sent back with the reaso
   const laid = block.replace('Dear Ravi, ', 'Dear Ravi,\n\n').replace(' May I', '\n\nMay I').replace(' Regards, Asha', '\n\nRegards,\nAsha');
   assert.ok(G.checkOutput({ ...base, rewrite: laid }, laid, opts).checks.find((c) => c.id === 'layout').ok);
 });
+
+test('sender-name placeholders are dropped, other gaps stay', () => {
+  const G = require('../src/guards.js');
+  const d = G.dropSenderName({ rewrite: 'Dear Ravi,\n\nPlease share the list by [date].\n\nRegards,\n[Your name]', missing_inputs: ['[Your name]', 'sender name', '[date]'] });
+  assert.deepStrictEqual(d.missing_inputs, ['[date]']);
+  assert.ok(d.rewrite.endsWith('Regards,'));
+});

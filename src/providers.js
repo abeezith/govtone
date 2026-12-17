@@ -108,14 +108,22 @@
     const body = {
       systemInstruction: { parts: [{ text: system }] },
       contents: messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
-      generationConfig: { responseMimeType: 'application/json', responseSchema: schemaApi.toGemini(schemaApi.SCHEMA), maxOutputTokens: 8192 } // thinking tokens count against this on Gemini
+      generationConfig: { responseMimeType: 'application/json', responseSchema: schemaApi.toGemini(schemaApi.SCHEMA), maxOutputTokens: 8192, // thinking tokens count against this on Gemini
+        // A tone rewrite needs little reasoning. Default (dynamic) thinking made Flash take minutes per email.
+        thinkingConfig: { thinkingBudget: 512 } }
     };
-    const res = await fetch(GEMINI_URL(model), {
+    const send = () => fetch(GEMINI_URL(model), {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify(body),
       signal
     });
+    let res = await send();
+    if (res.status === 400) {
+      // Some Gemini models reject a thinking budget: resend once without it.
+      const msg = await res.clone().text().catch(() => '');
+      if (/thinking/i.test(msg)) { delete body.generationConfig.thinkingConfig; res = await send(); }
+    }
     if (!res.ok) await failFromResponse(res, 'Gemini');
     let text = '', ttftMs = null, stop = null, used = model;
     const usage = { input: 0, output: 0 };

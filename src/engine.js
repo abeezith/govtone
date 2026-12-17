@@ -121,6 +121,7 @@
         let gate = null;
         if (v.ok) {
           v.data.rewrite = Guards.unmask(v.data.rewrite, piiMap);
+          Guards.dropSenderName(v.data);
           v.data.facts_kept = v.data.facts_kept.map((f) => Guards.unmask(f, piiMap));
           gate = Guards.checkOutput(v.data, text, { reader, length, settings, expectedLanguage });
           errors = gate.retryErrors;

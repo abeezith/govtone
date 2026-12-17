@@ -187,7 +187,15 @@
     };
   }
 
-  const api = { findAbuse, findPII, maskPII, unmask, findInjection, detectLanguage, checkInput, checkOutput, verhoeff };
+  // The sender's own name is never a real gap: the mail app adds the signature. Drop such placeholders the model may add anyway.
+  const SENDER_NAME_RE = /^\[?\s*(your|sender'?s?|my)\s+(full\s+)?name\s*\]?$/i;
+  function dropSenderName(data) {
+    data.missing_inputs = data.missing_inputs.filter((m) => !SENDER_NAME_RE.test(m.trim()));
+    data.rewrite = data.rewrite.split('\n').filter((l) => !SENDER_NAME_RE.test(l.trim()) || !/\[/.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    return data;
+  }
+
+  const api = { dropSenderName, findAbuse, findPII, maskPII, unmask, findInjection, detectLanguage, checkInput, checkOutput, verhoeff };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GovToneGuards = api;
 })(typeof self !== 'undefined' ? self : this);
