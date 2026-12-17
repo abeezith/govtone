@@ -268,3 +268,32 @@ test('overload (503) is waited out and resent, not counted as a bad reply', asyn
   assert.strictEqual(s[0].available, 0);
   assert.strictEqual(s[0].success, null, 'quality is not judged on runs that never got an answer');
 });
+
+test('"may" as a verb is not an invented date; "5 May" is', () => {
+  const G = require('../src/guards.js');
+  const base = { tone_score: 90, changes: [], facts_kept: [], missing_inputs: [], nvc: null, nvc_reason: 'n/a' };
+  const opts = { reader: 'senior', length: 'same', settings: require('../src/settings.js').DEFAULTS, expectedLanguage: 'en' };
+  const input = 'Please send the ANC data by Friday.';
+  const verb = G.checkOutput({ ...base, rewrite: 'You may send the ANC data by Friday, if that works for you.' }, input, opts);
+  assert.ok(verb.checks.find((c) => c.id === 'invented').ok);
+  const date = G.checkOutput({ ...base, rewrite: 'Please send the ANC data by 5 May.' }, input, opts);
+  assert.ok(!date.checks.find((c) => c.id === 'invented').ok);
+});
+
+test('local-only mode sends nothing', async () => {
+  const E = require('../src/engine.js');
+  let called = false;
+  const providers = { claude: async () => { called = true; }, gemini: async () => { called = true; } };
+  const settings = { ...require('../src/settings.js').DEFAULTS, primaryModel: 'local' };
+  const r = await E.rewrite({ text: 'Kindly send the report ASAP without fail, it is urgent for the review.', reader: 'senior', length: 'same', settings, providers });
+  assert.equal(r.mode, 'local'); assert.ok(r.localOnly); assert.equal(called, false);
+});
+
+test('rate limit waits the time the provider asks for', async () => {
+  const E = require('../src/engine.js');
+  let n = 0; const waits = [];
+  const providers = { gemini: async () => { if (n++ === 0) { const e = new Error('Gemini rate limit reached.'); e.transient = true; e.retryable = true; e.status = 429; e.retryAfterMs = 10; throw e; } return { text: '{}', model: 'gemini-x', usage: { input: 1, output: 1 } }; } };
+  const settings = { ...require('../src/settings.js').DEFAULTS, primaryModel: 'gemini', fallback: false, geminiKey: 'k' };
+  await E.rewrite({ text: 'Please share the ANC report for the block by Friday so we can review it.', reader: 'senior', length: 'same', settings, providers, onStatus: (m) => waits.push(m) });
+  assert.ok(waits.some((m) => /Waiting 0 s/.test(m)));
+});

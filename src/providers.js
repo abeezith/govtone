@@ -47,7 +47,14 @@
     const msg = (body.error && body.error.message) || res.statusText;
     if (res.status === 401 || res.status === 403) throw new ProviderError(`${who} rejected the API key. Check it in settings.`, { status: res.status });
     if (res.status === 404) throw new ProviderError(`${who} does not know this model: ${msg}`, { status: 404 });
-    if (res.status === 429) throw new ProviderError(`${who} rate limit reached. Wait a minute and try again.`, { status: 429, retryable: true });
+    if (res.status === 429) {
+      // Gemini says how long to wait (error.details[].retryDelay = "37s"); Claude sends a retry-after header.
+      const d = ((body.error && body.error.details) || []).map((x) => x.retryDelay).find(Boolean);
+      const secs = parseFloat(d || res.headers.get('retry-after') || '');
+      const e = new ProviderError(`${who} rate limit reached. Wait a minute and try again.`, { status: 429, retryable: true });
+      if (secs > 0) e.retryAfterMs = Math.min(secs, 90) * 1000 + 1000;
+      throw e;
+    }
     if (res.status === 503 || res.status === 529) throw new ProviderError(`${who} is overloaded right now (${res.status}). ${msg}`, { status: res.status, retryable: true });
     throw new ProviderError(`${who} error ${res.status}: ${msg}`, { status: res.status, retryable: res.status >= 500 });
   }

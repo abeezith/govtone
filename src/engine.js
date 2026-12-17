@@ -16,6 +16,8 @@
     if (signal) signal.addEventListener('abort', () => { clearTimeout(t); reject(new Error('Stopped.')); }, { once: true });
   });
   const BACKOFF_MS = [2000, 5000, 12000];
+  // Free tiers limit requests per minute, so a rate limit needs a longer wait than an overload.
+  const RATE_LIMIT_BACKOFF_MS = [20000, 40000, 60000];
 
   /** Resends the same request when the service (not the reply) failed: overload, rate limit, dropped connection. */
   async function withBackoff(a, opts, status, call) {
@@ -25,8 +27,9 @@
         const transient = e.transient || e instanceof TypeError; // TypeError = "Failed to fetch"
         if (!transient || i >= BACKOFF_MS.length || (opts.signal && opts.signal.aborted)) { if (transient) e.unavailable = true; throw e; }
         a.transportRetries++;
-        status(`${e.message.split('.')[0]}. Waiting ${BACKOFF_MS[i] / 1000} s and trying again…`);
-        await sleep(BACKOFF_MS[i], opts.signal);
+        const wait = e.retryAfterMs || (e.status === 429 ? (opts.rateLimitBackoffMs || RATE_LIMIT_BACKOFF_MS)[i] : BACKOFF_MS[i]);
+        status(`${e.message.split('.')[0]}. Waiting ${Math.round(wait / 1000)} s and trying again…`);
+        await sleep(wait, opts.signal);
       }
     }
   }
@@ -36,6 +39,7 @@
 
   /** The models to try, in order. */
   function modelOrder(settings, fallback) {
+    if (settings.primaryModel === 'local') return [];
     const primary = settings.primaryModel === 'gemini' ? geminiModel(settings) : settings.primaryModel;
     if (!fallback) return [primary];
     const other = isGemini(primary) ? 'claude-haiku-5-5' : geminiModel(settings);
@@ -57,6 +61,8 @@
     const status = opts.onStatus || (() => {});
     const input = Guards.checkInput(text, settings);
     if (input.blocks.length) return { mode: 'blocked', reasons: input.blocks, input };
+    // Local only: nothing leaves the device; the on-device check and its suggestions are the result.
+    if (settings.primaryModel === 'local') return { mode: 'local', localOnly: true, lint: Lint.lint(text, { reader, length }), attempts: [], input };
 
     // Personal data: warn, mask or send, by setting.
     let sendText = text;
@@ -135,7 +141,7 @@
     return { mode: 'local', lint: Lint.lint(text, { reader, length }), attempts, input, piiAction, expectedLanguage, sentHasPII: Guards.findPII(sendText).length > 0, error: [...new Set(attempts.flatMap((x) => x.errors))].join(' ') || (lastError && lastError.message) };
   }
 
-  const api = { rewrite, modelOrder, BACKOFF_MS };
+  const api = { rewrite, modelOrder, BACKOFF_MS, RATE_LIMIT_BACKOFF_MS };
   if (isNode) module.exports = api;
   else root.GovToneEngine = api;
 })(typeof self !== 'undefined' ? self : this);

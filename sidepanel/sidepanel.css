@@ -37,8 +37,8 @@ ul.gate li .d { color: var(--muted); }
 #attempt-log { padding-left: 18px; margin: 4px 0; } #attempt-log .bad { color: var(--high); } #attempt-log .good { color: #067647; }
 #compare { display: grid; grid-template-columns: 1fr; gap: 10px; }
 .pane-title { font-size: 12px; font-weight: 600; color: var(--muted); margin-top: 6px; cursor: pointer; }
-#compare #result { min-height: 200px; overflow: hidden; resize: none; }
-#draft { min-height: 120px; overflow: hidden; }
+#compare #result { min-height: 80px; overflow: hidden; resize: none; }
+#draft { min-height: 60px; overflow: hidden; }
 #compare #raw { min-height: 180px; max-height: 420px; }
 /* Wide panel (drag its edge) or the full-page demo view: rewrite and JSON side by side. */
 @media (min-width: 620px) {
@@ -49,3 +49,4 @@ body.demo { padding: 12px 16px; }
 body.demo #raw { max-height: none; }
 #raw .j-k { color: #93c5fd; } #raw .j-s { color: #fde68a; } #raw .j-num { color: #86efac; }
 #raw .j-n, #raw .j-b { color: #f9a8d4; } #raw .j-p { color: #94a3b8; }
+.controls label:nth-child(3) { grid-column: 1 / -1; }

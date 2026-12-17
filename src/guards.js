@@ -116,6 +116,13 @@
   const NUMBER_RE = /\d+(?:[.,]\d+)*/g;
   const PROMISE_RE = /\b(escalat\w*|disciplinary|show[- ]cause|legal action|action will be taken|strict action|consequences|we will ensure|i (will )?promise|guarantee\w*|without fail|last warning)\b/gi;
 
+  // "may" and "march" are usually a verb, not a month. Count them as dates only next to a day number ("5 May", "May 5").
+  const AMBIGUOUS_DATEWORDS = new Set(['may', 'march', 'mar']);
+  function usedAsDate(word, text) {
+    const re = new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${word}\\b|\\b${word}\\s+\\d{1,4}\\b`, 'i');
+    return re.test(text);
+  }
+
   function newItems(re, output, input) {
     const have = new Set((String(input).match(re) || []).map((x) => norm(x).replace(/,/g, '')));
     const out = (String(output).match(re) || []).map((x) => norm(x).replace(/,/g, ''));
@@ -140,7 +147,8 @@
     const missingFacts = data.facts_kept.filter((f) => f.trim() && !norm(rewrite).includes(norm(f)));
     add('facts', 'Facts kept (checked in code)', !missingFacts.length, `Listed as kept but not found in the rewrite: ${missingFacts.join('; ')}`, true);
 
-    const invented = [...newItems(NUMBER_RE, rewrite, input), ...newItems(DATEWORD_RE, rewrite, input)];
+    const newDateWords = newItems(DATEWORD_RE, rewrite, input).filter((w) => !AMBIGUOUS_DATEWORDS.has(w) || usedAsDate(w, rewrite));
+    const invented = [...newItems(NUMBER_RE, rewrite, input), ...newDateWords];
     add('invented', 'No invented numbers or dates', !invented.length, `Not in the original: ${invented.join(', ')}`, true);
 
     const promises = newItems(PROMISE_RE, rewrite, input);

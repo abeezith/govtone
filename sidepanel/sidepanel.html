@@ -18,6 +18,15 @@
     <label>Length
       <select id="length"></select>
     </label>
+    <label>Model
+      <select id="engine">
+        <option value="claude-haiku-5-5">Claude Haiku 5.5</option>
+        <option value="claude-sonnet-5-5">Claude Sonnet 5.5</option>
+        <option value="claude-opus-5-5">Claude Opus 5.5</option>
+        <option value="gemini">Gemini Flash</option>
+        <option value="local">Local check only (nothing sent)</option>
+      </select>
+    </label>
   </section>
 
   <section>
@@ -42,6 +51,7 @@
       <button id="rewrite" type="button" class="primary">Rewrite</button>
       <span id="rw-status" class="muted"></span>
     </div>
+    <label id="fallback-row" class="small" style="display:flex;gap:6px;align-items:center"><input id="fallback" type="checkbox"> If it fails twice, try the other model</label>
     <p class="muted small" id="key-note">Rewrite sends the draft to the model chosen in Settings, only when you press this button.</p>
     <div id="input-notes"></div>
     <div id="pii-confirm" class="notice" hidden>

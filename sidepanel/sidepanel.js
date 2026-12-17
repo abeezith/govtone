@@ -97,8 +97,25 @@ let streamT0 = 0, streamKey = '', chunks = 0;
 let devView = true;
 let lastRaw = '';
 // Text boxes grow with their text, so the whole draft and rewrite stay visible (no inner scrollbars in the demo).
-function grow(ta) { ta.style.height = 'auto'; ta.style.height = `${ta.scrollHeight + 4}px`; }
+// Height 0 first: with 'auto' the rows attribute sets a floor, so the box could grow but never shrink.
+function grow(ta) { ta.style.height = '0px'; ta.style.height = `${ta.scrollHeight + 4}px`; }
 function showRaw() { if ($('pretty').checked) GovToneJsonView.render($('raw'), lastRaw); else $('raw').textContent = lastRaw; }
+
+// Model choice lives in the panel too, so you can switch between Claude, Gemini and local-only without opening Settings.
+function showEngine(st) {
+  const m = st.primaryModel;
+  const name = m === 'local' ? null : m === 'gemini' ? 'Gemini Flash' : (GovToneSettings.CLAUDE_MODELS[m] || m).split(' (')[0];
+  $('rewrite').textContent = name ? `Rewrite with ${name}` : 'Check only (nothing sent)';
+  $('fallback-row').hidden = m === 'local';
+  $('key-note').textContent = m === 'local'
+    ? 'Local only: the check runs on your device and no text is sent anywhere.'
+    : 'Rewrite sends the draft to this model only when you press the button.';
+  $('rewrite').title = m !== 'local' && !(m === 'gemini' ? st.geminiKey : st.claudeKey) ? 'Add your API key in Settings first.' : '';
+}
+async function saveEngine() {
+  await chrome.storage.local.set({ primaryModel: $('engine').value, fallback: $('fallback').checked });
+  showEngine(await GovToneSettings.load());
+}
 
 function el(tag, text, cls) { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; }
 
@@ -156,6 +173,11 @@ async function runRewrite(piiChoice) {
       return;
     }
     GovToneMetrics.record(result).catch(() => {});
+    if (result.mode === 'local' && result.localOnly) {
+      $('result').hidden = true; $('result-title').hidden = true;
+      $('rw-status').textContent = 'Local check only: nothing was sent. Fix the flagged phrases above by hand.';
+      return;
+    }
     if (result.mode === 'local') {
       $('result').hidden = true;
       $('rw-status').textContent = `No usable rewrite (${result.error || 'unknown error'}). The checks above still apply; fix the flagged phrases by hand.`;
@@ -274,6 +296,8 @@ let t;
 $('draft').addEventListener('input', () => { clearTimeout(t); t = setTimeout(render, 200); });
 $('result').addEventListener('input', () => { grow($('result')); updateGate(); });
 $('draft').addEventListener('input', () => grow($('draft')));
+$('engine').addEventListener('change', saveEngine);
+$('fallback').addEventListener('change', saveEngine);
 for (const id of ['reader', 'length']) {
   $(id).addEventListener('change', () => {
     chrome.storage.local.set({ reader: $('reader').value, length: $('length').value });
@@ -288,9 +312,9 @@ for (const id of ['reader', 'length']) {
   const st = await GovToneSettings.load();
   devView = st.devView !== false;
   if (new URLSearchParams(location.search).has('demo')) document.body.classList.add('demo');
-  const name = st.primaryModel === 'gemini' ? 'Gemini Flash' : (GovToneSettings.CLAUDE_MODELS[st.primaryModel] || st.primaryModel).split(' (')[0];
-  $('rewrite').textContent = `Rewrite with ${name}`;
-  if (!(st.primaryModel === 'gemini' ? st.geminiKey : st.claudeKey)) $('rewrite').title = 'Add your API key in Settings first.';
+  $('engine').value = st.primaryModel;
+  $('fallback').checked = st.fallback !== false;
+  showEngine(st);
   const { pendingText } = await chrome.storage.session.get('pendingText');
   const pend = await chrome.storage.session.get(['pendingReader', 'pendingLength']);
   if (pend.pendingReader) $('reader').value = pend.pendingReader;
