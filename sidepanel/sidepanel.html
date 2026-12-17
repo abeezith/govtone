@@ -59,6 +59,7 @@
       </div>
       <details id="raw-box" class="pane" open hidden>
         <summary class="pane-title">Developer view: JSON as it streams</summary>
+        <div class="row small"><label style="flex-direction:row;gap:4px"><input type="checkbox" id="pretty" checked> Formatted</label></div>
         <div id="stream-stats" class="muted small"></div>
         <pre id="raw"></pre>
         <ol id="attempt-log" class="small"></ol>
@@ -88,6 +89,7 @@
   <script src="../src/providers.js"></script>
   <script src="../src/engine.js"></script>
   <script src="../src/metrics.js"></script>
+  <script src="../src/jsonview.js"></script>
   <script src="sidepanel.js"></script>
 </body>
 </html>

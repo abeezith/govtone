@@ -29,6 +29,7 @@ The newest entry goes at the top.
 | 12 | Bulleted or robotic drafts (bullets, headings, `**bold**`, fragments) are flagged locally and rewritten as full sentences. A bulleted rewrite is retried. Added a 17th benchmark email for this | Bullet lists and markdown are a strong sign of AI-written text in a personal email |
 | 13 | Settings save on change; keys have their own Save and Remove buttons and show as `sk-ant-…abcd` | User testing: changing one setting used to need both keys pasted again |
 | 14 | "Get text from page" fixed: after an update the old script left in open Gmail tabs was dead but blocked the new one; now a dead copy is replaced, Gmail/Outlook are injected on demand, and the compose box is found even if you didn't click in it | User testing: reading the compose box failed |
+| 16 | Developer view JSON is formatted (indented, coloured keys/strings/numbers), even while half-streamed; a "Formatted" tick shows the raw stream | Easier to read and explain in the demo |
 | 15 | Developer view open by default (setting), next to the rewrite. "Wide view" opens the panel in a full tab with rewrite and JSON side by side, still reading from your Gmail tab | Demo video needs streaming and JSON visible at once |
 
 How it was built (GovTone 0.2):

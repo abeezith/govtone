@@ -229,3 +229,13 @@ test('bulleted, robotic drafts are flagged and a bulleted rewrite is retried', a
   assert.match(claude.calls[1].messages[2].content, /full sentences/);
   assert.match(claude.calls[0].system, /Turn bullet points/);
 });
+
+test('JSON view pretty-prints complete and half-streamed JSON', () => {
+  const { tokens } = require('../src/jsonview.js');
+  const text = (raw) => tokens(raw).map((x) => x.t).join('');
+  assert.strictEqual(text('{"a":1,"b":[],"c":{"d":null}}'), '{\n  "a": 1,\n  "b": [],\n  "c": {\n    "d": null\n  }\n}');
+  const partial = tokens('{"rewrite":"Dear Sir, \\"ok\\"","changes":[{"what":"x');
+  assert.strictEqual(partial[2].c, 'k');
+  assert.strictEqual(partial[4].c, 's');
+  assert.strictEqual(partial[partial.length - 1].t, '"x', 'unfinished string is shown as it arrives');
+});

@@ -45,3 +45,5 @@ ul.gate li .d { color: var(--muted); }
   #compare #raw { min-height: 260px; max-height: 60vh; }
 }
 body.demo { max-width: 1100px; margin: 0 auto; padding: 16px 20px; }
+#raw .j-k { color: #93c5fd; } #raw .j-s { color: #fde68a; } #raw .j-num { color: #86efac; }
+#raw .j-n, #raw .j-b { color: #f9a8d4; } #raw .j-p { color: #94a3b8; }

@@ -1,4 +1,4 @@
-/* global GovToneLint, GovToneSettings, GovToneEngine, GovToneGuards, GovToneMetrics */
+/* global GovToneJsonView, GovToneLint, GovToneSettings, GovToneEngine, GovToneGuards, GovToneMetrics */
 'use strict';
 const $ = (id) => document.getElementById(id);
 const { lint, READERS, LENGTHS } = GovToneLint;
@@ -94,6 +94,8 @@ $('grab').addEventListener('click', async () => {
 let current = null; // { result, settings }
 let streamT0 = 0, streamKey = '', chunks = 0;
 let devView = true;
+let lastRaw = '';
+function showRaw() { if ($('pretty').checked) GovToneJsonView.render($('raw'), lastRaw); else $('raw').textContent = lastRaw; }
 
 function el(tag, text, cls) { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; }
 
@@ -126,7 +128,8 @@ async function runRewrite(piiChoice) {
         if (!streamT0 || streamKey !== model + tryNo) { streamT0 = performance.now(); streamKey = model + tryNo; chunks = 0; }
         chunks++;
         $('raw-box').hidden = !devView;
-        $('raw').textContent = raw;
+        lastRaw = raw;
+        showRaw();
         $('raw').scrollTop = $('raw').scrollHeight;
         $('stream-stats').textContent = `Streaming from ${model} (attempt ${tryNo}): ${chunks} chunks, ${raw.length} characters received…`;
       },
@@ -250,6 +253,7 @@ $('copy').addEventListener('click', async () => {
   $('rw-status').textContent = 'Copied.';
 });
 
+$('pretty').addEventListener('change', showRaw);
 $('open-demo').addEventListener('click', (e) => { e.preventDefault(); chrome.tabs.create({ url: chrome.runtime.getURL('sidepanel/sidepanel.html?demo') }); });
 $('open-settings').addEventListener('click', (e) => { e.preventDefault(); chrome.runtime.openOptionsPage(); });
 
