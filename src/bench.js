@@ -48,6 +48,7 @@
       if (change > settings.lengthTolerance) reasons.push(`length changed ${Math.round(change)}% (> ±${settings.lengthTolerance}%)`);
     }
     if (ex.nvc && !d.nvc) reasons.push('NVC expected but not used');
+    if (ex.prose) { const rb = Lint.robot(d.rewrite); if (rb.bullets >= 2 || rb.markdown) reasons.push('still bulleted'); }
     if (ex.language && result.expectedLanguage !== ex.language) reasons.push(`language ${result.expectedLanguage}, expected ${ex.language}`);
     for (const f of ex.facts || []) if (!d.rewrite.toLowerCase().includes(f.toLowerCase())) reasons.push(`fact lost: ${f}`);
     return finish(row, reasons, !reasons.length && guardOk, guardOk);
@@ -125,7 +126,7 @@
       lines.push('', '## Why runs failed', '');
       for (const r of fails) lines.push(`- ${r.model} · ${r.case} · run ${r.run}: ${r.reasons}`);
     }
-    lines.push('', '**Definitions.** Success = valid JSON (first try or one retry) + all guardrails pass + no missing inputs or placeholders + local tone score ≥ threshold + length within tolerance (drafts of 40+ words) + expected facts kept + NVC used where expected. Latency is end to end, including any retry. Cost = tokens × list price.');
+    lines.push('', '**Definitions.** Success = valid JSON (first try or one retry) + all guardrails pass + no missing inputs or placeholders + local tone score ≥ threshold + length within tolerance (drafts of 40+ words) + expected facts kept + NVC used where expected + bullets turned into sentences where expected. Latency is end to end, including any retry. Cost = tokens × list price.');
     return lines.join('\n') + '\n';
   }
 

@@ -152,6 +152,9 @@
     const lang = detectLanguage(rewrite);
     add('language', 'Same language as asked', lang === expectedLanguage, `Expected ${expectedLanguage}, got ${lang}`, true);
 
+    const rob = lintApi.robot(rewrite);
+    add('prose', 'Written as full sentences', rob.bullets < 2 && !rob.markdown, `${rob.bullets} bullet lines${rob.markdown ? ', markdown' : ''}`, true);
+
     const lint = lintApi.lint(rewrite, { reader, length });
     const tells = lint.issues.filter((i) => i.rule === 'ai-tell');
     add('ai_tells', 'No AI-sounding phrases', !tells.length, `Found: ${tells.map((t) => t.match || t.message).join('; ')}`, true);

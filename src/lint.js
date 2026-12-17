@@ -96,6 +96,21 @@
    * @param {{reader?: keyof READERS, length?: keyof LENGTHS}} opts
    * @returns {{issues: Array, stats: object, score: number}}
    */
+  const BULLET_RE = /^\s*(?:[-*•▪◦·]|\d{1,2}[.)]|[a-z][.)])\s+/;
+  function robot(text) {
+    const lines = String(text).split(/\n/);
+    let bullets = 0, fragments = 0, firstBullet = null, firstFragment = null, markdown = null, pos = 0;
+    for (const line of lines) {
+      const t = line.trim();
+      if (BULLET_RE.test(line)) { bullets++; if (!firstBullet) firstBullet = { index: pos, match: t.slice(0, 50) }; }
+      // A fragment: a short line that ends with a colon, or a 2-6 word line with no full stop that isn't a greeting or sign-off.
+      else if (/:$/.test(t) && t.split(/\s+/).length <= 6) { fragments++; if (!firstFragment) firstFragment = { index: pos, match: t }; }
+      if (!markdown) { const m = /\*\*[^*\n]+\*\*|^#{1,4}\s+\S/m.exec(line); if (m) markdown = { index: pos + m.index, match: m[0].slice(0, 40) }; }
+      pos += line.length + 1;
+    }
+    return { bullets, fragments, firstBullet, firstFragment, markdown };
+  }
+
   function lint(text, opts = {}) {
     const reader = READERS[opts.reader] ? opts.reader : 'official';
     const length = LENGTHS[opts.length] ? opts.length : 'short';
@@ -135,6 +150,12 @@
       if (wc > 15 && !CLOSING.test(body)) add('register', 'low', 'No closing line', null, 'End with "Regards," or "With warm regards,".');
     }
 
+    // Bullets, headings and markdown read as machine-made in a personal email.
+    const robotic = robot(body);
+    if (robotic.bullets >= 2) add('structure', 'medium', `${robotic.bullets} bullet or numbered lines`, robotic.firstBullet, 'Write these as full sentences in a short paragraph.');
+    if (robotic.markdown) add('structure', 'medium', 'Markdown formatting (** or #)', robotic.markdown, 'Remove the symbols; plain text reads as written by hand.');
+    if (robotic.fragments >= 2) add('structure', 'low', `${robotic.fragments} lines are fragments, not sentences`, robotic.firstFragment, 'Turn each into a complete sentence.');
+
     const kindly = findAll(body, /\bkindly\b/i);
     if (kindly.length > 2) add('register', 'low', `"Kindly" used ${kindly.length} times`, kindly[2], 'Keep one; use "may I request" or "please" elsewhere.');
 
@@ -157,7 +178,7 @@
     return { issues, stats: { words: wc, sentences: sents.length, target: max, reader, length }, score };
   }
 
-  const api = { lint, READERS, LENGTHS, words };
+  const api = { lint, READERS, LENGTHS, words, robot };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GovToneLint = api;
 })(typeof self !== 'undefined' ? self : this);

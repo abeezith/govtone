@@ -11,6 +11,8 @@
     legend { font-weight: 600; }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .fixed li { margin: 2px 0; }
+    .keyrow { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: end; }
+    .saved { color: #067647; }
   </style>
 </head>
 <body>
@@ -19,8 +21,18 @@
 
   <fieldset>
     <legend>Models and keys</legend>
-    <label>Claude API key <input id="apiKey" type="password" autocomplete="off" placeholder="sk-ant-..."></label>
-    <label>Gemini API key (free from Google AI Studio) <input id="geminiKey" type="password" autocomplete="off" placeholder="AIza..."></label>
+    <div class="keyrow">
+      <label>Claude API key <input id="apiKey" type="password" autocomplete="new-password" data-lpignore="true" placeholder="sk-ant-..."></label>
+      <button id="saveClaude" type="button">Save key</button>
+      <button id="removeClaude" type="button">Remove</button>
+    </div>
+    <p id="claudeState" class="small"></p>
+    <div class="keyrow">
+      <label>Gemini API key (free from Google AI Studio) <input id="geminiKey" type="password" autocomplete="new-password" data-lpignore="true" placeholder="AIza..."></label>
+      <button id="saveGemini" type="button">Save key</button>
+      <button id="removeGemini" type="button">Remove</button>
+    </div>
+    <p id="geminiState" class="small"></p>
     <p class="muted small">Gemini's free tier may use your prompts to improve Google's products. Don't send real personal data with a free key.</p>
     <div class="grid">
       <label>Rewrite with
@@ -69,14 +81,11 @@
       <li>No new promises or threats.</li>
       <li>No foul language in the rewrite.</li>
       <li>Abusive words in the draft are flagged and rewritten calmly.</li>
+      <li>Bullets, headings and markdown are turned into full sentences.</li>
     </ul>
   </fieldset>
 
-  <div class="row">
-    <button id="save" class="primary" type="button">Save</button>
-    <button id="clear" type="button">Remove keys</button>
-    <span id="status" class="muted"></span>
-  </div>
+  <p class="small"><span id="status" class="muted">Settings save automatically when you change them. Keys stay saved until you remove them.</span></p>
 
   <fieldset>
     <legend>Your usage (last 30 days, numbers only, kept in this browser)</legend>

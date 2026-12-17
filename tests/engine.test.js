@@ -194,10 +194,10 @@ test('engine: abusive and injected drafts get a note in the prompt', async () =>
 });
 
 // ---------- benchmark scoring ----------
-test('benchmark task set has 16 emails covering every type', () => {
-  assert.strictEqual(cases.length, 16);
-  assert.strictEqual(new Set(cases.map((c) => c.id)).size, 16);
-  assert.strictEqual(new Set(cases.map((c) => c.category)).size, 10);
+test('benchmark task set has 17 emails covering every type', () => {
+  assert.strictEqual(cases.length, 17);
+  assert.strictEqual(new Set(cases.map((c) => c.id)).size, 17);
+  assert.strictEqual(new Set(cases.map((c) => c.category)).size, 11);
 });
 
 test('benchmark scoring and the results table', async () => {
@@ -214,4 +214,18 @@ test('benchmark scoring and the results table', async () => {
   assert.match(md, /\| claude-haiku-5-5 \| 100% \|/);
   assert.match(md, /Why runs failed/);
   assert.match(Bench.toCSV([row]), /^case,category,model/);
+});
+
+test('bulleted, robotic drafts are flagged and a bulleted rewrite is retried', async () => {
+  const { lint } = require('../src/lint.js');
+  const draft = cases.find((c) => c.id === 'robotic-update').text;
+  const rules = lint(draft, { reader: 'official' }).issues.filter((i) => i.rule === 'structure').map((i) => i.message);
+  assert.ok(rules.some((m) => /bullet/.test(m)) && rules.some((m) => /Markdown/.test(m)), rules.join('; '));
+  assert.strictEqual(lint(GOOD.rewrite, { reader: 'partner' }).issues.filter((i) => i.rule === 'structure').length, 0);
+  const bulleted = { ...GOOD, rewrite: 'Dear Ravi,\n\n- Camp moved from 8 March to 12 March\n- Send list of 6 volunteers by 5 March\n\nRegards,\nMeena' };
+  const claude = fake([bulleted, GOOD]);
+  const r = await Engine.rewrite({ text: DRAFT, reader: 'partner', length: 'short', settings: SETTINGS, providers: { claude, gemini: fake([]) } });
+  assert.strictEqual(r.mode, 'model');
+  assert.match(claude.calls[1].messages[2].content, /full sentences/);
+  assert.match(claude.calls[0].system, /Turn bullet points/);
 });

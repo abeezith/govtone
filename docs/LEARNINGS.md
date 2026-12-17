@@ -26,6 +26,8 @@ The newest entry goes at the top.
 | 9 | 3 runs per email per model (16 × 3 × 2 = 96 calls). Report success %, valid-JSON %, guardrail pass %, median and p90 latency, cost from tokens × list price | Models vary between runs, so one run can mislead. Medians and p90 show the slow cases |
 | 10 | Guardrails, input: abusive language (default: rewrite calmly with NVC), personal data warning, prompt-injection protection, input length limits. Output: no invented facts, no new promises or threats, no foul language, same language as input | Protect the reader and the sender's reputation |
 | 11 | Settings: output language, personal-data mode, length limits, model and fallback, score threshold, length tolerance. Fixed: injection protection, no invented facts, no new promises or threats, no foul output, abuse flagging | Settings change style; safety stays fixed |
+| 12 | Bulleted or robotic drafts (bullets, headings, `**bold**`, fragments) are flagged locally and rewritten as full sentences. A bulleted rewrite is retried. Added a 17th benchmark email for this | Bullet lists and markdown are a strong sign of AI-written text in a personal email |
+| 13 | Settings save on change; keys have their own Save and Remove buttons and show as `sk-ant-…abcd` | User testing: changing one setting used to need both keys pasted again |
 
 How it was built (GovTone 0.2):
 
@@ -49,6 +51,8 @@ How it was built (GovTone 0.2):
 - If a user can switch a safety rule off, it isn't a guardrail.
 - Testing found a gap: the local tone check gave an abusive draft 88/100, because tone rules don't look for insults. Abuse is now shown in the check as well. Lesson: test with adversarial inputs, not just typical ones.
 - Claude's structured outputs constrain the shape, so a valid-JSON rate near 100% is expected there. The interesting failures are about meaning (facts, language, threats), which only code checks catch.
+- User testing finds what unit tests don't: the settings page made keys look unsaved, so the user re-entered them on every change. Show saved state clearly, and save each thing on its own.
+- Streaming is hard to see when the model is fast and the email is short. The developer view (raw JSON growing live, plus one line per attempt) makes it visible and proves the schema check ran.
 - Not every failure should be retried. A bad key or a refusal will fail again, so retrying only adds cost and delay.
 - A 20% length tolerance doesn't suit very short drafts: making "Sir, send data by tomorrow" polite naturally doubles it. The length check applies only to drafts of 40+ words.
 
