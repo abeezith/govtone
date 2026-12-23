@@ -1,6 +1,12 @@
-// Service worker: toolbar and context-menu wiring only.
+/* global GovToneReminders */
+// Service worker: toolbar and context-menu wiring, and the agent's reminders.
 // Rewrites run in the side panel (src/engine.js) so the reply can stream straight into the page.
+importScripts('reminders.js');
+chrome.alarms.onAlarm.addListener((a) => { if (a.name.startsWith(GovToneReminders.PREFIX)) return GovToneReminders.fire(a.name); });
+chrome.runtime.onStartup.addListener(() => GovToneReminders.restore());
+
 chrome.runtime.onInstalled.addListener(() => {
+  GovToneReminders.restore();
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
   chrome.contextMenus.create({ id: 'govtone-check', title: 'Check tone with GovTone', contexts: ['editable', 'selection'] });
 });

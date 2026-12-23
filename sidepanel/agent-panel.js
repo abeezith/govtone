@@ -1,0 +1,164 @@
+/* global $, el, grow, GovToneGuards, GovToneActions, GovToneAgent, GovToneReminders, GovToneSamples, GovToneSettings */
+// The follow-up agent tab. Uses $, el and grow from sidepanel.js.
+'use strict';
+
+function showTab(name) {
+  for (const t of ['tone', 'agent']) {
+    $(`tab-${t}`).setAttribute('aria-selected', t === name);
+    $(`view-${t}`).hidden = t !== name;
+  }
+  if (name === 'agent') { grow($('ag-items')); grow($('ag-question')); }
+  chrome.storage.local.set({ panelTab: name });
+}
+for (const t of ['tone', 'agent']) $(`tab-${t}`).addEventListener('click', () => showTab(t));
+
+// ---------- the pasted list ----------
+function showParsed() {
+  const text = $('ag-items').value;
+  const { items, unread } = GovToneActions.parse(text);
+  const open = items.filter((i) => !i.done);
+  const parts = [];
+  if (text.trim()) parts.push(`Read ${items.length} item${items.length === 1 ? '' : 's'}: ${open.length} open, ${open.filter((i) => i.due_date).length} of them with a due date.`);
+  if (unread.length) parts.push(`Not read: ${unread.map((l) => `"${l.slice(0, 60)}"`).join(', ')}. Each item needs to start with [ ] or [x].`);
+  $('ag-parsed').textContent = parts.join(' ');
+}
+for (const s of GovToneSamples.SAMPLES) $('ag-sample').add(new Option(s.label, s.id));
+$('ag-sample').addEventListener('change', () => {
+  const s = GovToneSamples.SAMPLES.find((x) => x.id === $('ag-sample').value);
+  if (!s) return;
+  $('ag-items').value = GovToneSamples.text(s);
+  $('ag-question').value = s.question;
+  grow($('ag-items')); grow($('ag-question'));
+  showParsed();
+});
+$('ag-items').addEventListener('input', () => { grow($('ag-items')); showParsed(); });
+$('ag-question').addEventListener('input', () => grow($('ag-question')));
+$('ag-holidays').addEventListener('change', () => chrome.storage.local.set({ agentHolidays: $('ag-holidays').value }));
+
+// ---------- the reasoning chain ----------
+const pretty = (v) => JSON.stringify(v, null, 2);
+function toolLine(e) {
+  const li = el('li', undefined, e.ok ? 'tool' : 'tool error');
+  const head = el('div', 'Tool call: ');
+  head.append(el('code', e.name));
+  const out = el('details');
+  out.open = true;
+  out.append(el('summary', e.ok ? 'Result' : 'Error sent back to the model'), el('pre', pretty(e.result)));
+  li.append(head, el('pre', pretty(e.args)), out);
+  return li;
+}
+function showEvent(e) {
+  const chain = $('ag-chain');
+  if (e.type === 'query') chain.append(el('li', e.n === 1 ? 'Query 1: your question' : `Query ${e.n}: sends all ${e.turns} earlier turns`, 'query'));
+  if (e.type === 'reply' && (e.thinking || (e.text && e.calls.length))) {
+    const li = el('li');
+    if (e.thinking) li.append(el('div', e.thinking, 'think'));
+    if (e.text && e.calls.length) li.append(el('div', e.text, 'say'));
+    chain.append(li);
+  }
+  if (e.type === 'tool') chain.append(toolLine(e));
+  if (e.type === 'final') chain.append(el('li', 'No more tool calls: this is the final answer.', 'query'));
+}
+
+// The agent suggests a reminder; nothing is set until the user clicks. The run waits here meanwhile.
+function confirmReminder(r, signal) {
+  return new Promise((resolve) => {
+    const li = el('li', undefined, 'ask');
+    const row = el('div', undefined, 'row');
+    const yes = el('button', 'Set reminder', 'primary'), no = el('button', 'Not now');
+    yes.type = no.type = 'button';
+    const done = async (ok) => {
+      signal.removeEventListener('abort', stop);
+      li.remove();
+      if (ok) await GovToneReminders.add(r);
+      resolve(ok);
+    };
+    const stop = () => done(false);
+    yes.addEventListener('click', () => done(true), { once: true });
+    no.addEventListener('click', () => done(false), { once: true });
+    signal.addEventListener('abort', stop, { once: true });
+    row.append(yes, no);
+    li.append(el('div', `The agent suggests a reminder for ${whenText(r.when)}: ${r.note}`), row);
+    $('ag-chain').append(li);
+    $('ag-status').textContent = 'Waiting for your choice on the reminder.';
+    li.scrollIntoView({ block: 'nearest' });
+  });
+}
+
+// ---------- run ----------
+let last = null; // { question, events, error }
+let stopper = null;
+$('ag-run').addEventListener('click', async () => {
+  const events = [];
+  $('ag-chain').replaceChildren();
+  for (const id of ['ag-chain-box', 'ag-answer-box', 'ag-log-box']) $(id).hidden = true;
+  $('ag-run').disabled = true;
+  $('ag-stop').hidden = false;
+  stopper = new AbortController();
+  const question = $('ag-question').value.trim();
+  try {
+    const r = await GovToneAgent.run({
+      question, actionsText: $('ag-items').value, holidaysText: $('ag-holidays').value,
+      settings: await GovToneSettings.load(), signal: stopper.signal,
+      confirmReminder: (r) => confirmReminder(r, stopper.signal),
+      onStatus: (m) => { $('ag-status').textContent = m; },
+      onEvent: (e) => { events.push(e); $('ag-chain-box').hidden = false; showEvent(e); }
+    });
+    last = { question: r.question, events };
+    $('ag-answer').textContent = r.answer;
+    $('ag-answer-box').hidden = false;
+    $('ag-status').textContent = '';
+    $('ag-info').textContent = `${r.model} · ${events.filter((e) => e.type === 'reply').length} queries · tools: ${GovToneAgent.toolsUsed(events)}`;
+  } catch (e) {
+    const msg = stopper.signal.aborted ? 'Stopped.' : e.message;
+    $('ag-status').textContent = msg;
+    // Personal data stays out of the log here too. A failed run can still be worth keeping.
+    last = { question: GovToneGuards.maskPII(question).text, events, error: msg };
+  } finally {
+    $('ag-log-box').hidden = !events.length;
+    $('ag-run').disabled = false;
+    $('ag-stop').hidden = true;
+  }
+});
+$('ag-stop').addEventListener('click', () => stopper && stopper.abort());
+
+async function copy(button, text) {
+  const label = button.textContent;
+  await navigator.clipboard.writeText(text);
+  button.textContent = 'Copied';
+  setTimeout(() => { button.textContent = label; }, 1500);
+}
+$('ag-copy').addEventListener('click', () => copy($('ag-copy'), $('ag-answer').textContent));
+$('ag-copylog').addEventListener('click', () => copy($('ag-copylog'), GovToneAgent.toLog(last)));
+$('ag-savelog').addEventListener('click', () => {
+  const a = el('a');
+  a.href = URL.createObjectURL(new Blob([GovToneAgent.toLog(last)], { type: 'text/markdown' }));
+  a.download = `govtone-agent-log-${GovToneActions.iso(new Date())}-${Date.now() % 100000}.md`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+
+// ---------- reminders ----------
+function whenText(ms) {
+  return new Date(ms).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+async function showReminders() {
+  const all = (await GovToneReminders.list()).sort((a, b) => a.when - b.when);
+  $('ag-rem-box').hidden = !all.length;
+  $('ag-reminders').replaceChildren(...all.map((r) => {
+    const li = el('li');
+    const b = el('button', 'Delete');
+    b.type = 'button';
+    b.addEventListener('click', async () => { await GovToneReminders.remove(r.id); showReminders(); });
+    li.append(el('span', `${whenText(r.when)}: ${r.note}`), b);
+    return li;
+  }));
+}
+chrome.storage.onChanged.addListener((c) => { if (c[GovToneReminders.KEY]) showReminders(); });
+
+(async () => {
+  const s = await chrome.storage.local.get(['panelTab', 'agentHolidays']);
+  $('ag-holidays').value = s.agentHolidays || '';
+  if (s.panelTab === 'agent') showTab('agent');
+  showReminders();
+})();

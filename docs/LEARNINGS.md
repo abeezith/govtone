@@ -5,6 +5,37 @@ The newest entry goes at the top.
 
 ---
 
+## Assignment 3: A follow-up agent with tools (built; live runs, logs and video pending)
+
+**Situation.** Meeting Ledger lists who promised what, but nothing works out what is late or drafts the follow-up. An LLM alone can't: it doesn't have the list or today's date, and it miscounts working days.
+
+**Task.** Turn the plugin into an agent: call the LLM in a loop with the full history each time, show the reasoning chain, and give it at least three custom tools with clear names, described schemas and helpful errors. Keep it simple.
+
+**Action.** Decisions (24 Dec 2026):
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | An Agent tab inside GovTone, not a new extension | Reuses the keys, providers and tone rules, and shows the three assignments building on each other |
+| 2 | Items are pasted from Meeting Ledger's Copy button | Owners, tasks and due dates arrive already separated, so nothing is misread |
+| 3 | Gemini Flash for the demo and logs | Works with a free key. The panel can still switch model |
+| 4 | The agent suggests a reminder; the user confirms it | A person approves anything that changes state |
+| 5 | Drafts are always in English, checked in code | Simple and formal, even when the question is in Hinglish |
+| 6 | Working week is Monday to Saturday; national holidays are skipped, others are typed in | Matches a six-day office |
+| 7 | Dates are counted in code, never by the model | This is the part an LLM gets wrong |
+| 8 | Tools take item ids, not dates or names copied by the model | The model can't mistype a due date it never handles |
+| 9 | Tool errors go back to the model and say how to fix the call | The agent recovers instead of stopping |
+| 10 | At most 8 queries per question | A confused model can't loop forever or use up a free quota |
+
+**Result.** 20 new tests, including hand-worked lateness for all three samples. The panel was run in Chromium against a fake Gemini, covering a rate limit, a refused holiday date, a confirmed reminder and a browser restart. _Add: real Gemini logs, tools used per example, and the video link._
+
+**Reflection.** _More to add after the live runs._
+- The model decides and code calculates. Each does what it is good at.
+- The history must only grow. Both providers sign the model's reasoning and expect it back unchanged.
+- A good error message is a prompt: "the next working day is 26 December" lets the model fix its own call.
+- "Try again later" has two meanings. A per-minute limit is worth waiting for; a daily limit isn't.
+
+---
+
 ## Assignment 2: Streaming, structured JSON output and a two-model benchmark (built; benchmark run pending)
 
 **Situation.** GovTone 0.1 rewrites text with Claude and gets back free text. The extension can't reliably tell the rewrite apart from the comments around it, and nothing checks whether the reply is correct.

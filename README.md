@@ -23,6 +23,41 @@ Personal project built while learning in the EAG course. Same approach as Redact
    - **Replace in page stays locked** until every check passes, including no missing inputs (such as a date the model could not know) and a tone score above your threshold. Copy always works.
 4. **Benchmark** (`benchmark/benchmark.html`, linked from Settings): runs 16 synthetic emails × N runs on two models and produces a results table (success, valid-JSON rate, latency, cost). See [docs/RESULTS.md](docs/RESULTS.md) once it has been run.
 
+5. **Follow-up agent** (the "Follow-up agent" tab, Assignment 3): paste action items from Meeting Ledger, ask a question, and watch the agent work. See below.
+
+## Follow-up agent
+
+Ask "What's overdue, and who should I nudge first?" An LLM alone gets this wrong: it doesn't know your action items or today's date, and it miscounts working days. The agent calls tools in a loop instead, and every query carries the whole history: question, replies, tool calls and tool results.
+
+```
+question -> LLM -> tool call -> tool result -> LLM -> ... -> LLM -> final answer   (at most 8 queries)
+```
+
+The panel shows the full reasoning chain: each query, what the model said, each tool call with its input, and each result or error. **Copy log** and **Download log** save the run as Markdown.
+
+| Tool | What it does | Example of a helpful error |
+|---|---|---|
+| `find_open_actions` | Finds items by status (open, overdue, done, all) and owner | `Nobody called "Rahul" owns an action item. Owners in this list: Ravi, Meena...` |
+| `count_working_days_late` | Counts working days late, Monday to Saturday, skipping Sundays and holidays | `There is no action item "A9". Valid ids are A1, A2...` |
+| `check_nudge_tone` | Runs GovTone's tone rules on the agent's draft, which must be in English | `The draft is not in English... rewrite it and check it again.` |
+| `set_reminder` | Suggests a Chrome reminder. You confirm it before it is set | `2026-12-25 is not a working day (Christmas). The next working day is 2026-12-26.` |
+
+An error goes back to the model as a tool result, so it can correct its own call.
+
+**Examples.** Three made-up lists are built in ("Try a made-up list"). Dates are counted back from the day you run them. The working days expected for a fixed date are worked out by hand in `tests/agent.test.js`.
+
+| Example | Question | Tools used |
+|---|---|---|
+| Screening camp review | What's overdue, and who should I nudge first? Draft the message. | _from the log_ |
+| District data meeting | How many working days late is Dr Sinha? Draft a polite follow-up. Remind me tomorrow at 10:00. | _from the log_ |
+| Hinglish notes | Sunita ke kaunse kaam late hain, aur kitne working days? | _from the log_ |
+
+_The logs from the real runs go in `docs/logs/`, and this table is filled in from them._
+
+**Good to know**
+- It works with Gemini or Claude, using your own key. Each query is one request and a run takes several, so free tiers run out quickly. A per-minute limit is waited out; a daily limit stops the run with a clear message.
+- The agent drafts messages. It cannot send them.
+
 ## Install (developer mode)
 
 1. Download or clone this repository.
@@ -45,14 +80,15 @@ npm test        # linter golden set, schema, guardrails, streaming parser, engin
 npm run zip     # package for the Chrome Web Store
 ```
 
-Code map: `src/lint.js` (local rules), `src/prompt.js` (prompt), `src/schema.js` (JSON schema + validator), `src/providers.js` (Claude and Gemini streaming), `src/partial.js` (shows the rewrite while JSON streams), `src/guards.js` (guardrails), `src/engine.js` (validate, retry, fallback), `src/bench.js` (benchmark scoring), `src/metrics.js` (local usage log), `src/background.js` (toolbar and menu), `src/content.js` (reads and writes the compose box), `sidepanel/`, `options/`. No build step, no dependencies.
+Code map: `src/lint.js` (local rules), `src/prompt.js` (prompt), `src/schema.js` (JSON schema + validator), `src/providers.js` (Claude and Gemini streaming), `src/partial.js` (shows the rewrite while JSON streams), `src/guards.js` (guardrails), `src/engine.js` (validate, retry, fallback), `src/bench.js` (benchmark scoring), `src/metrics.js` (local usage log), `src/agent.js` (agent loop and log), `src/agent-tools.js` (the four tools), `src/actions.js` (reads the pasted list, date maths), `src/reminders.js` (Chrome alarms), `src/samples.js` (made-up lists), `src/background.js` (toolbar and menu), `src/content.js` (reads and writes the compose box), `sidepanel/`, `options/`. No build step, no dependencies.
 
 ## Roadmap
 
 - **0.1:** local check, four readers, three lengths, BYO-key rewrite, Gmail and Outlook web.
 - **0.2:** streaming, Gemini Flash and Claude Haiku, schema-validated JSON with retry and fallback, NVC, guardrails, settings, benchmark, local usage log.
 - **0.2.x:** golden set of 50 real (anonymised) emails, false-alarm button, custom phrase lists, subject-line check.
-- **0.3:** Hindi and Odia rewrite, escalation ladder (gentle follow-up → reminder → escalation), shared engine with FormPilot.
+- **0.3:** follow-up agent with four tools and a visible reasoning chain.
+- **Later:** Hindi and Odia rewrite, escalation ladder (gentle follow-up → reminder → escalation), shared engine with FormPilot.
 
 ## Licence
 

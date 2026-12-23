@@ -11,21 +11,31 @@
     <span><a href="#" id="open-demo" title="Gmail on the left, GovTone on the right with the rewrite and JSON side by side. Close the GovTone window to go back.">Wide view</a> · <a href="#" id="open-settings" title="Settings">Settings</a></span>
   </header>
 
-  <section class="controls">
-    <label>Reader
-      <select id="reader"></select>
-    </label>
-    <label>Length
-      <select id="length"></select>
-    </label>
+  <nav class="tabs" role="tablist">
+    <button type="button" role="tab" id="tab-tone" aria-controls="view-tone" aria-selected="true">Tone check</button>
+    <button type="button" role="tab" id="tab-agent" aria-controls="view-agent" aria-selected="false">Follow-up agent</button>
+  </nav>
+
+  <section>
     <label>Model
       <select id="engine">
         <option value="claude-haiku-5-5">Claude Haiku 5.5</option>
         <option value="claude-sonnet-5-5">Claude Sonnet 5.5</option>
         <option value="claude-opus-5-5">Claude Opus 5.5</option>
         <option value="gemini">Gemini Flash</option>
+        <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (higher free limits)</option>
         <option value="local">Local check only (nothing sent)</option>
       </select>
+    </label>
+  </section>
+
+  <main id="view-tone" role="tabpanel" aria-labelledby="tab-tone">
+  <section class="controls">
+    <label>Reader
+      <select id="reader"></select>
+    </label>
+    <label>Length
+      <select id="length"></select>
     </label>
   </section>
 
@@ -90,6 +100,50 @@
 
   </section>
 
+  </main>
+
+  <main id="view-agent" role="tabpanel" aria-labelledby="tab-agent" hidden>
+    <section>
+      <label>Action items from Meeting Ledger (use its Copy button)
+        <textarea id="ag-items" rows="6" placeholder="[ ] Ravi: Send the volunteer list (due Fri 18 Dec) · Camp review, 14 Dec"></textarea>
+      </label>
+      <div class="row"><label class="inline">Try a made-up list <select id="ag-sample"><option value="">Choose…</option></select></label></div>
+      <p id="ag-parsed" class="muted small"></p>
+      <details><summary class="small">Holidays to skip</summary>
+        <textarea id="ag-holidays" rows="3" placeholder="2026-12-25 Christmas"></textarea>
+        <p class="muted small">Sundays, 26 January, 15 August and 2 October are always skipped. Add others, one per line.</p>
+      </details>
+    </section>
+    <section>
+      <label>Question
+        <textarea id="ag-question" rows="3" placeholder="What's overdue, and who should I nudge first?"></textarea>
+      </label>
+      <div class="row">
+        <button id="ag-run" type="button" class="primary">Run agent</button>
+        <button id="ag-stop" type="button" hidden>Stop</button>
+        <span id="ag-status" class="muted" role="status"></span>
+      </div>
+      <p class="muted small">Your question and the items the agent looks up are sent to the model above. Phone numbers, emails, Aadhaar and PAN are masked first.</p>
+    </section>
+    <section id="ag-chain-box" hidden>
+      <strong>Reasoning chain</strong>
+      <ol id="ag-chain"></ol>
+    </section>
+    <section id="ag-answer-box" hidden>
+      <strong>Answer</strong>
+      <div id="ag-answer"></div>
+      <div class="row"><button id="ag-copy" type="button">Copy answer</button></div>
+      <p id="ag-info" class="muted small"></p>
+    </section>
+    <section id="ag-log-box" hidden>
+      <div class="row"><button id="ag-copylog" type="button">Copy log</button><button id="ag-savelog" type="button">Download log</button></div>
+    </section>
+    <section id="ag-rem-box" hidden>
+      <strong>Reminders</strong>
+      <ul id="ag-reminders"></ul>
+    </section>
+  </main>
+
   <script src="../src/lint.js"></script>
   <script src="../src/settings.js"></script>
   <script src="../src/schema.js"></script>
@@ -100,6 +154,12 @@
   <script src="../src/engine.js"></script>
   <script src="../src/metrics.js"></script>
   <script src="../src/jsonview.js"></script>
+  <script src="../src/actions.js"></script>
+  <script src="../src/agent-tools.js"></script>
+  <script src="../src/agent.js"></script>
+  <script src="../src/samples.js"></script>
+  <script src="../src/reminders.js"></script>
   <script src="sidepanel.js"></script>
+  <script src="agent-panel.js"></script>
 </body>
 </html>

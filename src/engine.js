@@ -142,7 +142,7 @@
     return { mode: 'local', lint: Lint.lint(text, { reader, length }), attempts, input, piiAction, expectedLanguage, sentHasPII: Guards.findPII(sendText).length > 0, error: [...new Set(attempts.flatMap((x) => x.errors))].join(' ') || (lastError && lastError.message) };
   }
 
-  const api = { rewrite, modelOrder, BACKOFF_MS, RATE_LIMIT_BACKOFF_MS };
+  const api = { rewrite, modelOrder, withBackoff, BACKOFF_MS, RATE_LIMIT_BACKOFF_MS };
   if (isNode) module.exports = api;
   else root.GovToneEngine = api;
 })(typeof self !== 'undefined' ? self : this);
