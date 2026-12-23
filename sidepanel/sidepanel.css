@@ -49,4 +49,25 @@ body.demo { padding: 12px 16px; }
 body.demo #raw { max-height: none; }
 #raw .j-k { color: #93c5fd; } #raw .j-s { color: #fde68a; } #raw .j-num { color: #86efac; }
 #raw .j-n, #raw .j-b { color: #f9a8d4; } #raw .j-p { color: #94a3b8; }
-.controls label:nth-child(3) { grid-column: 1 / -1; }
+
+/* ---------- follow-up agent ---------- */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+.tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); }
+.tabs button[aria-selected="true"] { color: var(--accent); border-color: var(--accent); font-weight: 600; }
+label.inline { flex-direction: row; align-items: center; gap: 6px; white-space: nowrap; }
+#view-agent .row { margin-top: 6px; }
+#ag-items, #ag-question { overflow: hidden; min-height: 60px; }
+#ag-chain { list-style: none; margin: 6px 0 0; padding: 0; }
+#ag-chain li { border-left: 3px solid var(--line); padding: 4px 8px; margin: 6px 0; background: #f9fafb; overflow-wrap: anywhere; }
+#ag-chain li.query { background: none; border-color: transparent; padding-left: 0; font-weight: 600; font-size: 12px; margin-top: 12px; }
+#ag-chain li.tool { border-color: var(--accent); }
+#ag-chain li.tool.error { border-color: var(--high); background: #fef3f2; }
+#ag-chain li.ask { border-color: #fdb022; background: #fffaeb; }
+#ag-chain .think { color: var(--muted); font-style: italic; white-space: pre-wrap; }
+#ag-chain .say { white-space: pre-wrap; }
+#ag-chain code { font: 600 12px ui-monospace, Consolas, monospace; }
+#ag-chain pre { font: 11px/1.4 ui-monospace, Consolas, monospace; white-space: pre-wrap; margin: 4px 0; max-height: 260px; overflow: auto; }
+#ag-chain summary { cursor: pointer; font-size: 12px; }
+#ag-answer { white-space: pre-wrap; border: 1px solid var(--line); border-radius: 6px; padding: 8px; margin: 6px 0; overflow-wrap: anywhere; }
+#ag-reminders { list-style: none; padding: 0; margin: 6px 0; }
+#ag-reminders li { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin: 4px 0; }

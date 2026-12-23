@@ -40,6 +40,8 @@
       return g;
     }
     const g = { type: s.type.toUpperCase() };
+    if (s.description) g.description = s.description;
+    if (s.enum) g.enum = s.enum.slice();
     if (s.type === 'object') {
       g.properties = {};
       for (const [k, v] of Object.entries(s.properties)) g.properties[k] = toGemini(v);
@@ -70,6 +72,7 @@
     const t = typeOf(v);
     const ok = t === s.type || (s.type === 'number' && t === 'integer');
     if (!ok) { errors.push(`${path} should be ${s.type}, got ${t}`); return; }
+    if (s.enum && !s.enum.includes(v)) errors.push(`${path} should be one of ${s.enum.join(', ')}; got "${v}"`);
     if (s.type === 'object') {
       for (const k of s.required || []) if (!(k in v)) errors.push(`${path}.${k} is missing`);
       for (const k of Object.keys(v)) {
@@ -97,7 +100,14 @@
     return { ok: !errors.length, data: errors.length ? null : data, errors };
   }
 
-  const api = { SCHEMA, toGemini, validate };
+  /** Checks a value against any schema (used for the agent's tool inputs). Returns a list of errors. */
+  function checkAgainst(value, schema) {
+    const errors = [];
+    check(value, schema, 'input', errors);
+    return errors;
+  }
+
+  const api = { SCHEMA, toGemini, validate, checkAgainst };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GovToneSchema = api;
 })(typeof self !== 'undefined' ? self : this);

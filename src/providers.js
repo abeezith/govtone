@@ -48,6 +48,11 @@
     if (res.status === 401 || res.status === 403) throw new ProviderError(`${who} rejected the API key. Check it in settings.`, { status: res.status });
     if (res.status === 404) throw new ProviderError(`${who} does not know this model: ${msg}`, { status: 404 });
     if (res.status === 429) {
+      // A daily quota does not come back in a minute, so waiting and resending would only waste time.
+      const quotas = ((body.error && body.error.details) || []).flatMap((x) => x.violations || []).map((v) => v.quotaId || '');
+      if (quotas.some((q) => /PerDay/i.test(q))) {
+        throw new ProviderError(`${who}'s daily limit for this model is used up. It resets at midnight Pacific time (early afternoon in India). Until then, pick another model above.`, { status: 429, transient: false });
+      }
       // Gemini says how long to wait (error.details[].retryDelay = "37s"); Claude sends a retry-after header.
       const d = ((body.error && body.error.details) || []).map((x) => x.retryDelay).find(Boolean);
       const secs = parseFloat(d || res.headers.get('retry-after') || '');
@@ -151,7 +156,76 @@
     return { text, model: used, usage, ttftMs, latencyMs: performance.now() - t0, stop };
   }
 
-  const api = { claude, gemini, readSSE, ProviderError };
+  // ---------- tool calling, for the agent ----------
+  // One call = one query. The caller keeps the whole history in the provider's own format and sends it every time,
+  // because both providers sign their reasoning and need it back unchanged.
+  // Each returns { turn, text, thinking, calls: [{ id, name, args }], usage, model, latencyMs }.
+
+  async function claudeTools({ key, model, system, history, tools, signal }) {
+    if (!key) throw new ProviderError('Add your Claude API key in GovTone settings.');
+    const t0 = performance.now();
+    const body = {
+      model, max_tokens: 8000, system, tools, messages: history,
+      thinking: { type: 'adaptive', display: 'summarized' }, // the summary is shown in the reasoning chain
+      output_config: { effort: 'medium' }
+    };
+    const headers = { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2026-10-21', 'anthropic-dangerous-direct-browser-access': 'true' };
+    if (!/haiku/.test(model)) { body.fallbacks = 'default'; headers['anthropic-beta'] = 'server-side-fallback-2026-07-01'; }
+    const res = await fetch(CLAUDE_URL, { method: 'POST', headers, body: JSON.stringify(body), signal });
+    if (!res.ok) await failFromResponse(res, 'Claude');
+    const msg = await res.json();
+    if (msg.stop_reason === 'refusal') throw new ProviderError('Claude declined this request.');
+    if (msg.stop_reason === 'max_tokens') throw new ProviderError('The reply was cut off before it finished. Try a shorter list of action items.');
+    const pick = (type, field) => msg.content.filter((b) => b.type === type).map((b) => b[field]).filter(Boolean).join('\n').trim();
+    return {
+      turn: { role: 'assistant', content: msg.content },
+      text: pick('text', 'text'), thinking: pick('thinking', 'thinking'),
+      calls: msg.content.filter((b) => b.type === 'tool_use').map((b) => ({ id: b.id, name: b.name, args: b.input })),
+      usage: { input: msg.usage.input_tokens || 0, output: msg.usage.output_tokens || 0 }, model: msg.model || model, latencyMs: performance.now() - t0
+    };
+  }
+  claudeTools.userTurn = (text) => ({ role: 'user', content: text });
+  claudeTools.resultsTurn = (results) => ({
+    role: 'user',
+    content: results.map((r) => ({ type: 'tool_result', tool_use_id: r.id, content: JSON.stringify(r.result), is_error: !r.ok }))
+  });
+
+  async function geminiTools({ key, model, system, history, tools, signal }) {
+    if (!key) throw new ProviderError('Add your Gemini API key in GovTone settings.');
+    const t0 = performance.now();
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: history,
+        tools: [{ functionDeclarations: tools.map((t) => ({ name: t.name, description: t.description, parameters: schemaApi.toGemini(t.input_schema) })) }],
+        generationConfig: { maxOutputTokens: 8192, thinkingConfig: { includeThoughts: true } }
+      }),
+      signal
+    });
+    if (!res.ok) await failFromResponse(res, 'Gemini');
+    const msg = await res.json();
+    const cand = msg.candidates && msg.candidates[0];
+    const parts = (cand && cand.content && cand.content.parts) || [];
+    if (cand && cand.finishReason === 'MAX_TOKENS') throw new ProviderError('The reply was cut off before it finished. Try a shorter list of action items.');
+    if (!parts.length) throw new ProviderError(`Gemini sent an empty reply (${(cand && cand.finishReason) || (msg.promptFeedback && msg.promptFeedback.blockReason) || 'no reason given'}). Run it again.`);
+    const u = msg.usageMetadata || {};
+    const join = (ps) => ps.map((p) => p.text).join('').trim();
+    return {
+      turn: { role: 'model', parts },
+      text: join(parts.filter((p) => p.text && !p.thought)), thinking: join(parts.filter((p) => p.text && p.thought)),
+      calls: parts.filter((p) => p.functionCall).map((p) => ({ id: p.functionCall.id, name: p.functionCall.name, args: p.functionCall.args || {} })),
+      usage: { input: u.promptTokenCount || 0, output: (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0) }, model: msg.modelVersion || model, latencyMs: performance.now() - t0
+    };
+  }
+  geminiTools.userTurn = (text) => ({ role: 'user', parts: [{ text }] });
+  geminiTools.resultsTurn = (results) => ({
+    role: 'user',
+    parts: results.map((r) => ({ functionResponse: { ...(r.id ? { id: r.id } : {}), name: r.name, response: r.ok ? { result: r.result } : r.result } }))
+  });
+
+  const api = { claude, gemini, claudeTools, geminiTools, readSSE, ProviderError };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GovToneProviders = api;
 })(typeof self !== 'undefined' ? self : this);

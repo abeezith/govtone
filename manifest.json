@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "GovTone",
-  "version": "0.2.9",
+  "version": "0.3.0",
   "description": "Write to officials, partners and donors politely, briefly and without sounding like AI. Local tone check; optional rewrite with your own Claude or Gemini key.",
   "minimum_chrome_version": "116",
   "icons": {
@@ -28,7 +28,9 @@
     "sidePanel",
     "activeTab",
     "scripting",
-    "contextMenus"
+    "contextMenus",
+    "alarms",
+    "notifications"
   ],
   "host_permissions": [
     "https://api.anthropic.com/*",

@@ -104,13 +104,13 @@ function showRaw() { if ($('pretty').checked) GovToneJsonView.render($('raw'), l
 // Model choice lives in the panel too, so you can switch between Claude, Gemini and local-only without opening Settings.
 function showEngine(st) {
   const m = st.primaryModel;
-  const name = m === 'local' ? null : m === 'gemini' ? 'Gemini Flash' : (GovToneSettings.CLAUDE_MODELS[m] || m).split(' (')[0];
+  const name = m === 'local' ? null : m === 'gemini' ? 'Gemini Flash' : m === 'gemini-3.5-flash-lite' ? 'Gemini Flash-Lite' : (GovToneSettings.CLAUDE_MODELS[m] || m).split(' (')[0];
   $('rewrite').textContent = name ? `Rewrite with ${name}` : 'Check only (nothing sent)';
   $('fallback-row').hidden = m === 'local';
   $('key-note').textContent = m === 'local'
     ? 'Local only: the check runs on your device and no text is sent anywhere.'
     : 'Rewrite sends the draft to this model only when you press the button.';
-  $('rewrite').title = m !== 'local' && !(m === 'gemini' ? st.geminiKey : st.claudeKey) ? 'Add your API key in Settings first.' : '';
+  $('rewrite').title = m !== 'local' && !(GovToneSettings.isGemini(m) ? st.geminiKey : st.claudeKey) ? 'Add your API key in Settings first.' : '';
 }
 async function saveEngine() {
   await chrome.storage.local.set({ primaryModel: $('engine').value, fallback: $('fallback').checked });
