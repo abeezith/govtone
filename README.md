@@ -49,10 +49,10 @@ An error goes back to the model as a tool result, so it can correct its own call
 | Example | Question | Tools used |
 |---|---|---|
 | Screening camp review | What's overdue, and who should I nudge first? Draft the message. | `find_open_actions` ×1, `count_working_days_late` ×1, `check_nudge_tone` ×1, `set_reminder` ×2 (first call refused, second one corrected). [Log](docs/logs/1-screening-camp.md) |
-| District data meeting | How many working days late is Dr Sinha? Draft a polite follow-up. Remind me tomorrow at 10:00. | _from the log_ |
-| Hinglish notes | Sunita ke kaunse kaam late hain, aur kitne working days? | _from the log_ |
+| District data meeting | How many working days late is Dr Sinha? Draft a polite follow-up. Remind me tomorrow at 10:00. | `find_open_actions` ×1, `count_working_days_late` ×1, `check_nudge_tone` ×1, `set_reminder` ×2 (Christmas refused, moved to the next working day). [Log](docs/logs/2-district-data-meeting.md) |
+| Hinglish notes | Sunita ke kaunse kaam late hain, aur kitne working days? | `find_open_actions` ×1, `count_working_days_late` ×1, `check_nudge_tone` ×1. [Log](docs/logs/3-hinglish.md) |
 
-_The logs from the real runs go in `docs/logs/`, and this table is filled in from them._
+_These are real runs on Gemini 3.5 Flash-Lite, 24 December 2026, with Saturday marked as a day off._
 
 **Good to know**
 - It works with Gemini or Claude, using your own key. Each query is one request and a run takes several, so free tiers run out quickly. A per-minute limit is waited out; a daily limit stops the run with a clear message.
