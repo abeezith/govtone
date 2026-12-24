@@ -38,7 +38,7 @@ The panel shows the full reasoning chain: each query, what the model said, each 
 | Tool | What it does | Example of a helpful error |
 |---|---|---|
 | `find_open_actions` | Finds items by status (open, overdue, done, all) and owner | `Nobody called "Rahul" owns an action item. Owners in this list: Ravi, Meena...` |
-| `count_working_days_late` | Counts working days late, Monday to Saturday, skipping Sundays and holidays | `There is no action item "A9". Valid ids are A1, A2...` |
+| `count_working_days_late` | Counts working days late, Monday to Saturday (or Monday to Friday if you type Saturday), skipping Sundays and holidays | `There is no action item "A9". Valid ids are A1, A2...` |
 | `check_nudge_tone` | Runs GovTone's tone rules on the agent's draft, which must be in English | `The draft is not in English... rewrite it and check it again.` |
 | `set_reminder` | Suggests a Chrome reminder. You confirm it before it is set | `2026-12-25 is not a working day (Christmas). The next working day is 2026-12-26.` |
 

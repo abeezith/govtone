@@ -20,13 +20,13 @@ The newest entry goes at the top.
 | 3 | Gemini Flash for the demo and logs | Works with a free key. The panel can still switch model |
 | 4 | The agent suggests a reminder; the user confirms it | A person approves anything that changes state |
 | 5 | Drafts are always in English, checked in code | Simple and formal, even when the question is in Hinglish |
-| 6 | Working week is Monday to Saturday; national holidays are skipped, others are typed in | Matches a six-day office |
+| 6 | Working week is Monday to Saturday; fixed holidays are skipped, others are typed in, and typing "Saturday" makes it a five-day week | First real use: I typed "Christmas, Saturday, Sunday" and the box refused it, so it now accepts plain names |
 | 7 | Dates are counted in code, never by the model | This is the part an LLM gets wrong |
 | 8 | Tools take item ids, not dates or names copied by the model | The model can't mistype a due date it never handles |
 | 9 | Tool errors go back to the model and say how to fix the call | The agent recovers instead of stopping |
 | 10 | At most 8 queries per question | A confused model can't loop forever or use up a free quota |
 
-**Result.** 20 new tests, including hand-worked lateness for all three samples. The panel was run in Chromium against a fake Gemini, covering a rate limit, a refused holiday date, a confirmed reminder and a browser restart. _Add: real Gemini logs, tools used per example, and the video link._
+**Result.** 21 new tests, including hand-worked lateness for all three samples. The panel was run in Chromium against a fake Gemini, covering a rate limit, a refused holiday date, a confirmed reminder and a browser restart. _Add: real Gemini logs, tools used per example, and the video link._
 
 **Reflection.** _More to add after the live runs._
 - The model decides and code calculates. Each does what it is good at.

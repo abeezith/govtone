@@ -61,6 +61,18 @@ test('counts working days late, skipping Sundays and holidays (Monday to Saturda
   assert.equal(late('2027-01-25', '2027-01-27', {}).working_days_late, 1); // 26 January is Republic Day
 });
 
+test('days off can be typed as plain names: Christmas, Saturday, Sunday', () => {
+  const { map, errors } = A.parseHolidays('Christmas, Saturday, Sunday');
+  assert.deepEqual(errors, []);
+  // 18 Dec (Fri) to 28 Dec (Mon): 21, 22, 23, 24 and 28 count; 19 and 26 are Saturdays.
+  const r = A.workingDaysLate(A.fromISO('2026-12-18'), A.fromISO('2026-12-28'), map);
+  assert.equal(r.working_days_late, 5);
+  assert.deepEqual(r.holidays_skipped, ['2026-12-19 Saturday', '2026-12-25 Christmas', '2026-12-26 Saturday']);
+  assert.equal(A.iso(A.nextWorkingDay(A.fromISO('2026-12-24'), map)), '2026-12-28');
+  assert.equal(A.iso(A.nextWorkingDay(A.fromISO('2026-12-24'), {})), '2026-12-26');
+  assert.equal(A.parseHolidays('Monday, Tuesday, Wednesday, Thursday, Friday, Saturday').errors.length, 1);
+});
+
 test('rejects dates that do not exist and holiday lines it cannot read', () => {
   assert.equal(A.fromISO('2026-02-30'), null);
   assert.deepEqual(A.parseHolidays('2026-12-25 Christmas\n25 Dec'), { map: { '2026-12-25': 'Christmas' }, errors: ['25 Dec'] });
@@ -230,11 +242,11 @@ test('a rate limit mid-run is waited out and the run finishes with nothing lost'
 });
 
 test('the made-up samples give the answers worked out by hand', async () => {
-  // Today is Monday 28 December, no extra holidays, Sundays 20 and 27 skipped.
+  // Today is Monday 28 December, no extra holidays; Sundays 20 and 27 and Christmas skipped.
   const want = {
-    camp: { A1: 7, A2: 4, A4: 1 }, // due Sat 19, Wed 23, Sat 26
-    official: { A1: 9, A2: 4 }, // meeting Wed 16: "tomorrow" = Thu 17, "next week" = Wed 23
-    hinglish: { A1: 6, A2: 2, A3: 3 } // due Mon 21, Fri 25, Thu 24
+    camp: { A1: 6, A2: 3, A4: 1 }, // due Sat 19, Wed 23, Sat 26
+    official: { A1: 8, A2: 3 }, // meeting Wed 16: "tomorrow" = Thu 17, "next week" = Wed 23
+    hinglish: { A1: 5, A2: 2, A3: 2 } // due Mon 21, Fri 25, Thu 24
   };
   for (const s of Samples.SAMPLES) {
     const { items, unread } = A.parse(Samples.text(s, NOW), NOW);
