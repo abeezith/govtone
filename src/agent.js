@@ -47,7 +47,7 @@ Your final answer: start with the direct answer, then the supporting facts with 
     const { items } = Actions.parse(actionsText, now);
     if (!items.length) throw new Error('No action items found. Paste a list from Meeting Ledger, with lines like "[ ] Ravi: Send the camp list (due Fri 18 Dec)".');
     const holidays = Actions.parseHolidays(opts.holidaysText);
-    if (holidays.errors.length) throw new Error(`Write each holiday as YYYY-MM-DD and a name. Check: ${holidays.errors.join('; ')}`);
+    if (holidays.errors.length) throw new Error(`In "Holidays to skip", write a date and a name (2026-11-08 Diwali) or a weekday that is always off (Saturday). Check: ${holidays.errors.join('; ')}`);
 
     const ctx = {
       items, now, holidays: holidays.map, minScore: settings.scoreThreshold || 85,

@@ -5,15 +5,16 @@
   const MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
   const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
   const MON = Object.keys(MONTHS).join('|');
-  // The same three every year. Other holidays differ by state and year, so the user adds them in the panel.
-  const NATIONAL_HOLIDAYS = { '01-26': 'Republic Day', '08-15': 'Independence Day', '10-02': 'Gandhi Jayanti' };
+  // The same dates every year. Other holidays differ by state and year, so the user adds them in the panel.
+  const NATIONAL_HOLIDAYS = { '01-26': 'Republic Day', '08-15': 'Independence Day', '10-02': 'Gandhi Jayanti', '12-25': 'Christmas' };
 
   const pad = (n) => String(n).padStart(2, '0');
   // Dates are kept at noon, so adding days never slips across a clock change.
   const day = (y, m, d) => new Date(y, m, d, 12);
   const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const addDays = (d, n) => day(d.getFullYear(), d.getMonth(), d.getDate() + n);
-  const weekday = (d) => ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getDay()];
+  const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const weekday = (d) => DAY_NAMES[d.getDay()];
 
   /** 'YYYY-MM-DD' -> Date, or null when it is not a real calendar date (2026-02-30). */
   function fromISO(s) {
@@ -104,21 +105,31 @@
     return { items, unread };
   }
 
-  /** Extra holidays typed by the user, one per line: "2026-12-25 Christmas". Returns { map, errors }. */
+  /**
+   * Days off typed by the user, separated by commas or new lines: a date ("2026-11-08 Diwali"), a weekday that is off
+   * every week ("Saturday"), or a fixed holiday by name ("Christmas", already skipped).
+   * Returns { map, errors }. The map's keys are dates, or 'sat' for a weekly day off.
+   */
   function parseHolidays(text) {
     const map = {}, errors = [];
-    for (const line of String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean)) {
-      const m = /^(\S+)\s*(.*)$/.exec(line);
-      if (fromISO(m[1])) map[m[1]] = m[2] || 'Holiday'; else errors.push(line);
+    const fixed = Object.values(NATIONAL_HOLIDAYS).map((n) => n.toLowerCase());
+    for (const entry of String(text || '').split(/[\r\n,;]+/).map((l) => l.trim()).filter(Boolean)) {
+      const m = /^(\S+)\s*(.*)$/.exec(entry);
+      const w = /^(sun|mon|tues|wednes|thurs|fri|satur)days?$/i.exec(entry);
+      if (fromISO(m[1])) map[m[1]] = m[2] || 'Holiday';
+      else if (w) { const i = DAYS.indexOf(w[1].slice(0, 3).toLowerCase()); map[DAYS[i]] = DAY_NAMES[i]; }
+      else if (!fixed.includes(entry.toLowerCase())) errors.push(entry);
     }
+    // With no working day left, the search for the next one would never end.
+    if (DAYS.slice(1).every((d) => map[d])) errors.push('every day of the week is marked as off');
     return { map, errors };
   }
 
-  // The working week is Monday to Saturday.
+  // The working week is Monday to Saturday, unless the user marked another weekday as off.
   /** Why a date is not a working day, or null when it is one. */
   function dayOff(d, extra = {}) {
     const key = iso(d);
-    return extra[key] || NATIONAL_HOLIDAYS[key.slice(5)] || (d.getDay() === 0 ? 'Sunday' : null);
+    return extra[key] || NATIONAL_HOLIDAYS[key.slice(5)] || (d.getDay() === 0 ? 'Sunday' : extra[DAYS[d.getDay()]] || null);
   }
 
   function nextWorkingDay(d, extra) {

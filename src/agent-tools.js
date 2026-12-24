@@ -25,7 +25,7 @@
     },
     {
       name: 'count_working_days_late',
-      description: 'Count exactly how many working days late action items are as of today, skipping Sundays and holidays. The working week is Monday to Saturday. Always use this instead of working out dates yourself.',
+      description: 'Count exactly how many working days late action items are as of today, skipping Sundays and holidays. The working week is Monday to Saturday, unless the user marked another weekday as off; every day skipped is listed in the result. Always use this instead of working out dates yourself.',
       input_schema: {
         type: 'object', additionalProperties: false, required: ['action_ids'],
         properties: { action_ids: { type: 'array', items: { type: 'string' }, description: 'Ids from find_open_actions, for example ["A1", "A4"]. Send all the items you need in one call.' } }
