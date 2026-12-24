@@ -5,7 +5,7 @@ The newest entry goes at the top.
 
 ---
 
-## Assignment 3: A follow-up agent with tools (built and run on real Gemini; video made, link pending)
+## Assignment 3: A follow-up agent with tools (built, run on real Gemini, [video](https://youtu.be/iOo_0tBGkBY))
 
 **Situation.** Meeting Ledger lists who promised what, but nothing works out what is late or drafts the follow-up. An LLM alone can't: it doesn't have the list or today's date, and it miscounts working days.
 
@@ -26,7 +26,7 @@ The newest entry goes at the top.
 | 9 | Tool errors go back to the model and say how to fix the call | The agent recovers instead of stopping |
 | 10 | At most 8 queries per question | A confused model can't loop forever or use up a free quota |
 
-**Result.** 21 new tests, including hand-worked lateness for all three samples. The panel was run in Chromium against a fake Gemini, covering a rate limit, a refused holiday date, a confirmed reminder and a browser restart. All three examples then ran on real Gemini 3.5 Flash-Lite in 4 to 6 queries each ([logs](logs/)). Every working-day count matched a count by hand. In two runs a reminder date was refused, and Gemini corrected it from the error message on its next call. _Add: the video link._
+**Result.** 21 new tests, including hand-worked lateness for all three samples. The panel was run in Chromium against a fake Gemini, covering a rate limit, a refused holiday date, a confirmed reminder and a browser restart. All three examples then ran on real Gemini 3.5 Flash-Lite in 4 to 6 queries each ([logs](logs/)). Every working-day count matched a count by hand. In two runs a reminder date was refused, and Gemini corrected it from the error message on its next call. Demo video: https://youtu.be/iOo_0tBGkBY
 
 What the logs showed is still weak: Gemini signed drafts with invented names ("Ravi's Colleague", "Team", "[Your Name]"), left the user's own late item uncounted in one run, assumed Dr Sinha is a woman, and gave no reason before its tool calls although the prompt asks for one.
 

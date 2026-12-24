@@ -27,6 +27,8 @@ Personal project built while learning in the EAG course. Same approach as Redact
 
 ## Follow-up agent
 
+**Demo video (3 min):** [My AI Agent Tried to Go Back in Time (Then Fixed Itself)](https://youtu.be/iOo_0tBGkBY)
+
 Ask "What's overdue, and who should I nudge first?" An LLM alone gets this wrong: it doesn't know your action items or today's date, and it miscounts working days. The agent calls tools in a loop instead, and every query carries the whole history: question, replies, tool calls and tool results.
 
 ```
