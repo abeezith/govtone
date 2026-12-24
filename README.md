@@ -48,7 +48,7 @@ An error goes back to the model as a tool result, so it can correct its own call
 
 | Example | Question | Tools used |
 |---|---|---|
-| Screening camp review | What's overdue, and who should I nudge first? Draft the message. | _from the log_ |
+| Screening camp review | What's overdue, and who should I nudge first? Draft the message. | `find_open_actions` ×1, `count_working_days_late` ×1, `check_nudge_tone` ×1, `set_reminder` ×2 (first call refused, second one corrected). [Log](docs/logs/1-screening-camp.md) |
 | District data meeting | How many working days late is Dr Sinha? Draft a polite follow-up. Remind me tomorrow at 10:00. | _from the log_ |
 | Hinglish notes | Sunita ke kaunse kaam late hain, aur kitne working days? | _from the log_ |
 
