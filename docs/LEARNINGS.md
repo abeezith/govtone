@@ -5,7 +5,7 @@ The newest entry goes at the top.
 
 ---
 
-## Assignment 3: A follow-up agent with tools (built and run on real Gemini; video pending)
+## Assignment 3: A follow-up agent with tools (built and run on real Gemini; video made, link pending)
 
 **Situation.** Meeting Ledger lists who promised what, but nothing works out what is late or drafts the follow-up. An LLM alone can't: it doesn't have the list or today's date, and it miscounts working days.
 
@@ -30,10 +30,12 @@ The newest entry goes at the top.
 
 What the logs showed is still weak: Gemini signed drafts with invented names ("Ravi's Colleague", "Team", "[Your Name]"), left the user's own late item uncounted in one run, assumed Dr Sinha is a woman, and gave no reason before its tool calls although the prompt asks for one.
 
-**Reflection.** _More to add after the live runs._
+**Reflection.** The three lessons told in the video come first.
 - The model decides and code calculates. Each does what it is good at.
+- A good error message is a teacher: "the next working day is 2026-12-28" let the model fix its own call.
+- Keep a human at the last click. No reminder is set until I confirm it.
+- Show every step. I caught the invented sign-off only because the whole chain is visible.
 - The history must only grow. Both providers sign the model's reasoning and expect it back unchanged.
-- A good error message is a prompt: "the next working day is 26 December" lets the model fix its own call.
 - "Try again later" has two meanings. A per-minute limit is worth waiting for; a daily limit isn't.
 
 ---
