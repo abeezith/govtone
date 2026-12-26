@@ -138,6 +138,11 @@ def test_a_smaller_target_is_not_mistaken_for_progress(lead):
     assert "target was cut" in result["caution"]
 
 
+def test_the_assessment_names_the_largest_curing_gap(lead):
+    _, result, _ = lead.call("assess_state", state="Karnataka")
+    assert "deaths: 6.7% against 3.8%" in result["where_the_gap_is"]["curing_gap"]
+
+
 def test_lessons_come_from_peers_that_really_do_better(lead):
     _, result, _ = lead.call("states_to_learn_from", state="Karnataka", indicator="treatment_success")
     assert all(s["value"] > result["value"] for s in result["leaders"])

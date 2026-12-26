@@ -131,10 +131,19 @@ def where_the_gap_is(state: str) -> dict:
 
     mine, others = parts(state), [parts(p) for p in peers(state)]
     row = data()[state]
+    rows = [{"part": k, "value": v, "peer_median": _r(median(known)) if (known := [o[k] for o in others if o[k] is not None]) else None} for k, v in mine.items()]
+    lost = {r["part"]: round(r["value"] - r["peer_median"], 1) for r in rows if r["part"] in ("died", "stopped_treatment") and None not in (r["value"], r["peer_median"])}
+    worst = max(lost, key=lost.get) if lost else None
+    if worst and lost[worst] > 0:
+        words = {"died": "deaths", "stopped_treatment": "patients who stop treatment"}[worst]
+        share = {r["part"]: r for r in rows}[worst]
+        curing = f"The largest curing gap is {words}: {share['value']}% against {share['peer_median']}% in similar states. Tell the user this."
+    else:
+        curing = "Deaths and stopped treatment are no higher than in similar states."
     private_missed = (row["notif_target_private"] or 0) - (row["notified_private"] or 0)
     return {
         "state": state,
-        "parts": [{"part": k, "value": v, "peer_median": _r(median(known)) if (known := [o[k] for o in others if o[k] is not None]) else None} for k, v in mine.items()],
+        "curing_gap": curing, "parts": rows,
         "patients_short_of_target": {"public": round(max(0, row["notif_target"] - row["notified"] - private_missed)), "private": round(max(0, private_missed))},
         "note": "This shows where the gap is, not what caused it.",
     }

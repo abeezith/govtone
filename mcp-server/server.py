@@ -105,7 +105,7 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
 
     @mcp.tool(annotations={"readOnlyHint": True, "openWorldHint": True})
     async def search_studies(
-        topic: Annotated[str, Field(description="Two to four plain English words on what to look for, for example 'private sector notification'. Do not add 'tuberculosis'.")],
+        topic: Annotated[str, Field(description="Two to four plain English words on what to look for, for example 'early deaths' or 'private sector notification'. Search for the gap that assess_state found. Do not add 'tuberculosis'.")],
         place: Annotated[str, Field(description="A state or 'India'. If a state gives nothing, try 'India'.")] = "India",
         limit: Annotated[int, Field(ge=1, le=10, description="How many studies to return.")] = 5,
     ) -> dict:
@@ -115,7 +115,7 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
         except studies.StudySearchError as e:
             raise ToolError(str(e)) from None
         found.update({s["id"]: s for s in results})
-        hint = {} if results else {"hint": "Nothing matched. Try fewer or simpler words, or place 'India'."}
+        hint = {} if len(results) >= min(3, limit) else {"hint": f"Only {len(results)} found, which is thin evidence. Search once more with fewer words{'' if place.lower() == 'india' else chr(32) + 'and place India'} before you pick studies."}
         return {"topic": topic, "place": place, "count": len(results), "studies": results, **hint}
 
     @mcp.tool(annotations=READ)
@@ -134,8 +134,8 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
     @mcp.tool(annotations=CREATE)
     def log_decision(
         state: State, indicator: AnyIndicator,
-        concern: Annotated[str, Field(description="What worries the programme head, in one sentence.")],
-        likely_reason: Annotated[str, Field(description="Their best guess at the cause. It is saved as a guess to test.")],
+        concern: Annotated[str, Field(description="The problem the decision answers, in one sentence, with the figure that shows it, for example 'Deaths are 6.7%, against 3.8% in similar states.'")],
+        likely_reason: Annotated[str, Field(description="The programme head's own guess at the cause, close to their words. Add nothing to it. It is saved as a guess to test.")],
         decision: Annotated[str, Field(description="What will be done, in one sentence.")],
         learn_from: Annotated[str, Field(description="The state whose practice is being borrowed.")],
         owner_role: Annotated[str, Field(description="Who is responsible, as a role such as 'State TB Officer'. Never a person's name.")],

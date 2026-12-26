@@ -53,7 +53,7 @@ The first start makes the two keys and saves them in `.env`, which git ignores. 
 python -m pytest tests
 ```
 
-33 tests, no LLM needed. 21 of them check the server's promises over HTTP: the tool list, viewer refusals, wrong keys, the decision file, helpful errors, the study search during an outage, and the page. Latest output: [tests/test-output.txt](tests/test-output.txt). The extension's side is tested in `../tests/mcp.test.js`.
+34 tests, no LLM needed. 22 of them check the server's promises over HTTP: the tool list, viewer refusals, wrong keys, the decision file, helpful errors, the study search during an outage, and the page. Latest output: [tests/test-output.txt](tests/test-output.txt). The extension's side is tested in `../tests/mcp.test.js`.
 
 ## Files
 
