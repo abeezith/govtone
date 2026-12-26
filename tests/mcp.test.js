@@ -105,3 +105,9 @@ test('the approval card points out numbers and dates the user never gave', () =>
   assert.deepEqual(notFromUser({ expected_value: 87, review_date: '2027-06-30', state: 'Kerala' }, q), []);
   assert.deepEqual(notFromUser({ expected_value: 88.5, review_date: '2027-07-31' }, q), ['expected_value', 'review_date']);
 });
+
+test('the tone check flags harsh instructions to officials and passes polite ones', () => {
+  const { toneNotes } = require('../src/agent-tools.js');
+  assert.match(toneNotes(['You must do this immediately.']).join(' '), /You must.*immediately/);
+  assert.deepEqual(toneNotes(['Please check every new patient for high risk on the first day.']), []);
+});

@@ -9,7 +9,7 @@ from prefab_ui.actions import Fetch, OpenLink, SetState, ShowToast
 from prefab_ui.app import PrefabApp
 from prefab_ui.components import (
     H1, H3, Alert, AlertDescription, AlertTitle, Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Column, DataTable,
-    DataTableColumn, Dialog, Field, Form, Grid, Input, Label, Large, Metric, Muted, P, Progress, Row, Select, SelectOption, Separator, Slider,
+    DataTableColumn, Dialog, Div, Field, Form, Grid, Input, Label, Large, Metric, Muted, P, Progress, Row, Select, SelectOption, Separator, Slider,
     Small, Svg, Tab, Tabs, Text, Textarea,
 )
 from prefab_ui.components.charts import BarChart, ChartSeries
@@ -113,9 +113,9 @@ def _studies(studies: list[dict]) -> None:
                     Button("Open study", variant="outline", size="sm", on_click=OpenLink(s["url"]))
 
 
-def _saved(message: str) -> list:
+def _saved(message: str, dialog: str) -> list:
     # The server always answers with the current log, and with an error text when it refused.
-    return [SetState("d.decisions", RESULT.decisions), SetState("problem", RESULT.error), SetState("form_open", "{{ !!$result.error }}"), ShowToast(f"{{{{ $result.error ? 'Not saved' : '{message}' }}}}")]
+    return [SetState("d.decisions", RESULT.decisions), SetState("problem", RESULT.error), SetState(dialog, "{{ !!$result.error }}"), ShowToast(f"{{{{ $result.error ? 'Not saved' : '{message}' }}}}")]
 
 
 def _problem() -> None:
@@ -136,7 +136,7 @@ def _decision_form(url: str) -> None:
     with Dialog(name="form_open", title="Log a decision", description="The numbers for today are filled in for you. You add the thinking.", css_class="max-w-2xl max-h-[90vh] overflow-y-auto"):
         Button("Log a decision", on_click=SetState("problem", ""))
         body = {"state": "{{ state }}", **{n: f"{{{{ f_{n} }}}}" for n in names}}
-        with Form(on_submit=Fetch.post(url, body=body, on_success=_saved("Decision saved"), on_error=ShowToast("{{ $error }}", variant="error"))), Column(gap=4):
+        with Form(on_submit=Fetch.post(url, body=body, on_success=_saved("Decision saved", "form_open"), on_error=ShowToast("{{ $error }}", variant="error"))), Column(gap=4):
             _problem()
             with Grid(columns=2, gap=4):
                 with _field("About"), Select(name="f_indicator", value="notification"):
@@ -161,11 +161,62 @@ def _decision_form(url: str) -> None:
             Button("Save decision", button_type="submit")
 
 
-def _log(url: str, can_write: bool) -> None:
+def _memo_dialog(url: str) -> None:
+    """Shown for the memo picked in the list. What the programme head sees here is exactly what gets approved."""
+    with Dialog(name="memo_open", title="Memo to District TB Officers", description="Edit it, then approve. It is not sent for you.", css_class="max-w-2xl max-h-[90vh] overflow-y-auto"):
+        Div(css_class="hidden")
+        with Form(on_submit=Fetch.post(url, body={"id": "{{ memo_id }}", "state": "{{ d.state }}", "step": "approve", "instructions": "{{ m_instructions }}", "early_sign": "{{ m_early_sign }}", "report_by": "{{ m_report_by }}"},
+                                       on_success=_saved("Memo approved", "memo_open"), on_error=ShowToast("{{ $error }}", variant="error"))), Column(gap=4):
+            _problem()
+            with If("memo_challenges.length"), Alert():
+                AlertTitle("Before you instruct districts")
+                with Column(gap=1, css_class="text-sm"), ForEach("memo_challenges"):
+                    Text("{{ $item }}")
+            with _field("What to do (one action on each line, four at most)"):
+                Textarea(name="m_instructions", rows=6, required=True)
+            with _field("What districts report"):
+                Input(name="m_early_sign", required=True)
+            with _field("Report by"):
+                Input(name="m_report_by", input_type="date", required=True)
+            Muted("The figures, the reason and the reply form are added from the decision.")
+            Button("Approve memo", button_type="submit")
+    with Dialog(name="replies_open", title="Record the replies", description="Count what the districts sent back."):
+        Div(css_class="hidden")
+        with Form(on_submit=Fetch.post(url, body={"id": "{{ memo_id }}", "state": "{{ d.state }}", "step": "replies", "asked": "{{ r_asked }}", "confirmed": "{{ r_confirmed }}", "sign_value": "{{ r_sign }}"},
+                                       on_success=_saved("Replies saved", "replies_open"), on_error=ShowToast("{{ $error }}", variant="error"))), Column(gap=4):
+            _problem()
+            for name, label in (("r_asked", "Districts asked"), ("r_confirmed", "Districts that confirmed they started"), ("r_sign", "Early sign across those districts, %")):
+                with _field(label):
+                    Input(name=name, input_type="number", required=True)
+            Button("Save replies", button_type="submit")
+
+
+def _memo(url: str, can_write: bool) -> None:
+    """The memo line under one decision: draft, approved, sent, replies."""
+    with Row(justify="between", align="center", gap=3):
+        with Column(gap=0):
+            Text("Memo to District TB Officers: {{ $item.memo.status }}", css_class="font-medium")
+            Muted("Asks for: {{ $item.memo.early_sign }}, by {{ $item.memo.report_by }}")
+            with If("$item.memo.replies"):
+                Text("{{ $item.memo.replies.confirmed }} of {{ $item.memo.replies.asked }} districts have started. Early sign: {{ $item.memo.replies.sign_value }}%.")
+        with Row(gap=2, css_class="shrink-0"):
+            Button("Read", variant="outline", size="sm", on_click=OpenLink("{{ origin }}" + url + "/{{ $item.id }}"))
+            if can_write:
+                pick = [SetState("problem", ""), SetState("memo_id", "{{ $item.id }}")]
+                with If("$item.memo.status == 'draft'"):
+                    Button("Edit and approve", size="sm", on_click=[*pick, SetState("memo_challenges", "{{ $item.challenges }}"), SetState("m_instructions", "{{ $item.memo.instructions | join:'\n' }}"),
+                                                                  SetState("m_early_sign", "{{ $item.memo.early_sign }}"), SetState("m_report_by", "{{ $item.memo.report_by }}"), SetState("memo_open", True)])
+                with If("$item.memo.status == 'approved'"):
+                    Button("I have sent it", size="sm", on_click=Fetch.post(url, body={"id": "{{ $item.id }}", "state": "{{ d.state }}", "step": "sent"}, on_success=_saved("Marked as sent", "memo_open")))
+                with If("$item.memo.status == 'sent'"):
+                    Button("Record replies", size="sm", on_click=[*pick, SetState("replies_open", True)])
+
+
+def _log(url: str, memo_url: str, can_write: bool) -> None:
     with Row(justify="between", align="center"):
         with Column(gap=0):
             H3("Decisions")
-            Muted("What was decided, why, and what happened next.")
+            Muted("What was decided, who was told, and what happened next.")
         if can_write:
             _decision_form(url)
         else:
@@ -179,15 +230,26 @@ def _log(url: str, can_write: bool) -> None:
                 Badge("{{ $item.status }}", variant="secondary")
             Text("Worry: {{ $item.concern }}")
             Text("Guess at the reason: {{ $item.likely_reason }}")
+            with If("$item.challenges.length && $item.status == 'open'"), Alert():
+                AlertTitle("Think again about this")
+                with Column(gap=1, css_class="text-sm"), ForEach("$item.challenges") as point:
+                    Text(f"{point}")
             Muted("{{ $item.owner_role }} · learning from {{ $item.learn_from }} · was {{ $item.value_then }}%, expects {{ $item.expected_value }}% · review on {{ $item.review_date }}")
             with If("$item.review"), Alert():
                 AlertTitle("Now {{ $item.review.new_value }}% ({{ $item.review.change }} points)")
                 AlertDescription("{{ $item.review.learning }}")
+            with If("$item.memo"):
+                Separator()
+                _memo(memo_url, can_write)
+            with If("!$item.memo && $item.status == 'open'"):
+                Muted("No memo yet. Ask the agent to draft one from this decision.")
+    if can_write:
+        _memo_dialog(memo_url)
 
 
-def build(session_id: str, session: dict, decisions: list[dict]) -> PrefabApp:
+def build(session_id: str, session: dict, decisions: list[dict], origin: str) -> PrefabApp:
     state, cutoffs, base = session["state"], CutOffs(), f"/dashboard/{session_id}"
-    start = {"state": state, "cut_finding": cutoffs.notification, "cut_curing": cutoffs.treatment_success, "problem": "", "form_open": False, "d": page_data(state, cutoffs, decisions)}
+    start = {"state": state, "cut_finding": cutoffs.notification, "cut_curing": cutoffs.treatment_success, "problem": "", "form_open": False, "memo_open": False, "replies_open": False, "memo_id": "", "memo_challenges": [], "origin": origin, "d": page_data(state, cutoffs, decisions)}
     refresh = Fetch.get(
         f"{base}/data", params={"state": "{{ state }}", "finding": "{{ cut_finding }}", "curing": "{{ cut_curing }}"},
         on_success=SetState("d", RESULT), on_error=ShowToast("The page could not refresh. Ask the agent to open it again.", variant="error"),
@@ -278,5 +340,5 @@ def build(session_id: str, session: dict, decisions: list[dict]) -> PrefabApp:
                                 Text(f"{{{{ d.trends.{key}.summary }}}}")
                                 with If(f"d.trends.{key}.caution"):
                                     Badge(f"{{{{ d.trends.{key}.caution }}}}", variant="warning")
-                _log(f"{base}/decisions", session["can_write"])
+                _log(f"{base}/decisions", f"{base}/memo", session["can_write"])
     return app

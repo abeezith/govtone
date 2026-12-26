@@ -14,12 +14,14 @@ from decisions import DecisionLog
 from server import HTTP, create_server
 
 LEAD, VIEWER = "test-lead-key", "test-viewer-key"
-READERS = {"assess_state", "rank_states", "states_to_learn_from", "check_change", "search_studies", "list_decisions", "show_dashboard"}
-WRITERS = {"log_decision", "review_decision", "delete_decision"}
+READERS = {"assess_state", "rank_states", "states_to_learn_from", "check_change", "search_studies", "list_decisions", "challenge_decision", "show_dashboard"}
+WRITERS = {"log_decision", "review_decision", "delete_decision", "draft_memo"}
 DECISION = {
     "state": "Karnataka", "indicator": "treatment_success", "concern": "More patients die than in similar states.", "likely_reason": "Patients at high risk are spotted late.",
     "decision": "Check every new patient for risk on day one.", "learn_from": "Odisha", "owner_role": "State TB Officer", "expected_value": 87, "review_date": "2099-06-30",
 }
+
+MEMO = {"instructions": ["Please check every new patient for high risk on the first day.", "Please name one person at each centre for this check."], "early_sign": "Share of new patients checked on the first day, in percent", "report_by": "2099-02-28"}
 
 
 class Caller:
@@ -70,7 +72,7 @@ def test_tools_are_listed_with_descriptions_and_say_if_they_change_data(lead):
 # ---------- permission ----------
 def test_viewer_can_read_but_not_change(viewer, log):
     assert viewer.call("assess_state", state="Karnataka")[0] is False
-    for tool, arguments in (("log_decision", DECISION), ("delete_decision", {"decision_id": "D1"}),
+    for tool, arguments in (("log_decision", DECISION), ("delete_decision", {"decision_id": "D1"}), ("draft_memo", {"decision_id": "D1", **MEMO}),
                             ("review_decision", {"decision_id": "D1", "new_value": 88, "status": "worked", "learning": "It helped."})):
         refused, message, _ = viewer.call(tool, **arguments)
         assert refused
@@ -105,6 +107,50 @@ def test_sending_the_same_decision_twice_adds_it_once(lead):
     failed, message, _ = lead.call("log_decision", **DECISION)
     assert failed and "already in the log as D1" in message
     assert lead.call("list_decisions")[1]["count"] == 1
+
+
+# ---------- from decision to action ----------
+def test_a_weak_decision_is_challenged_but_not_blocked(lead):
+    points = " ".join(lead.call("challenge_decision", state="Maharashtra", indicator="treatment_success", expected_value=87, review_date="2027-06-30")[1]["challenges"])
+    assert "Small goal" in points and "Low goal" in points and "nutrition" in points
+    assert lead.call("log_decision", **DECISION)[1]["challenges"]
+
+
+def test_the_agent_can_draft_a_memo_but_only_a_person_can_approve_and_send_it(lead, viewer, http):
+    lead.call("log_decision", **DECISION)
+    assert lead.call("draft_memo", decision_id="D1", **MEMO)[1]["memo"]["status"] == "draft"
+    url = open_page(lead)
+    assert "DRAFT. Not approved" in http.get(f"{url}/memo/D1").text
+    step = lambda name, **given: http.post(f"{url}/memo", json={"id": "D1", "step": name, **given}).json()
+    assert "The order is approve, sent, then replies" in step("sent")["error"]
+    edited = {"instructions": "Check every new patient on day one.", "early_sign": MEMO["early_sign"], "report_by": MEMO["report_by"]}
+    assert step("approve", **edited)["decisions"][0]["memo"]["status"] == "approved"
+    page = http.get(f"{url}/memo/D1").text
+    assert "Check every new patient on day one." in page and "84.6%" in page and "DRAFT" not in page
+    refused, message, _ = lead.call("draft_memo", decision_id="D1", **MEMO)
+    assert refused and "already approved" in message
+    step("sent")
+    assert "can't be more than" in step("replies", asked=5, confirmed=9, sign_value=50)["error"]
+    assert step("replies", asked=31, confirmed=24, sign_value=62)["decisions"][0]["memo"]["replies"]["confirmed"] == 24
+    assert http.post(f"{open_page(viewer)}/memo", json={"id": "D1", "step": "approve", **edited}).status_code == 403
+
+
+@pytest.mark.parametrize("change, hint", [
+    ({"instructions": ["Please reach 95% cured in your district."]}, "figures that are not in the decision: 95"),
+    ({"instructions": []}, "Send one to four"),
+    ({"report_by": "2099-12-31"}, "do not choose one yourself"),
+    ({"decision_id": "D9"}, "Ids in the log: D1"),
+])
+def test_a_wrong_memo_is_refused_with_a_way_forward(lead, change, hint):
+    lead.call("log_decision", **DECISION)
+    failed, message, _ = lead.call("draft_memo", **{"decision_id": "D1", **MEMO, **change})
+    assert failed and hint in message
+
+
+def test_text_in_a_memo_cannot_run_as_code(lead, http):
+    lead.call("log_decision", **DECISION)
+    lead.call("draft_memo", decision_id="D1", **{**MEMO, "instructions": ["<script>alert()</script>"]})
+    assert "<script>alert" not in http.get(f"{open_page(lead)}/memo/D1").text
 
 
 # ---------- errors say what to do next ----------

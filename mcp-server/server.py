@@ -6,6 +6,7 @@ Two access keys are made on the first run and kept in .env: a lead can change th
 import os
 import secrets
 import sys
+from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -21,6 +22,7 @@ from starlette.responses import HTMLResponse, JSONResponse
 
 import dashboard
 import insights
+import memo
 import studies
 from decisions import CLOSED, STATUSES, DecisionError, DecisionLog
 from scoring import CutOffs
@@ -42,7 +44,8 @@ CREATE = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": Fal
 REPLACE = {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": False}
 
 INSTRUCTIONS = """Helps a state TB programme head decide whether the current approach works, what to borrow from better states, and whether a past decision made a difference.
-Order that works well: assess_state, then states_to_learn_from for the weakest result, then search_studies, then log_decision, then show_dashboard.
+Order that works well: assess_state, then states_to_learn_from for the weakest result, then search_studies, then challenge_decision, then log_decision, then draft_memo if the user wants districts to act, then show_dashboard.
+You can draft a memo but not approve or send it. Only the programme head does that, on the page.
 Figures are public state totals for 2022 and 2023. There is no district or patient data."""
 
 
@@ -130,6 +133,21 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
             raise ToolError(str(e)) from None
         return {"count": len(items), "decisions": items}
 
+    @mcp.tool(annotations=READ)
+    def challenge_decision(
+        state: State, indicator: AnyIndicator,
+        expected_value: Annotated[float, Field(description="The value the user expects, in percent. Use the user's number.")],
+        review_date: Annotated[str, Field(description="The user's review date, as YYYY-MM-DD.")],
+    ) -> dict:
+        """Test a decision before it is logged: is the goal too small, is a larger gap being missed, is the review too early to show anything? Always call it before log_decision and tell the user what it says. The user decides."""
+        try:
+            found_problems = insights.challenge(insights.find_state(state), indicator, expected_value, date.fromisoformat(review_date), date.today())
+        except insights.Unknown as e:
+            raise ToolError(str(e)) from None
+        except ValueError:
+            raise ToolError(f'review_date "{review_date}" is not a date. Use YYYY-MM-DD.') from None
+        return {"challenges": found_problems, "note": "Tell the user these points. Do not change their numbers." if found_problems else "No concerns found."}
+
     # ---------- changing the decision log: lead only ----------
     @mcp.tool(annotations=CREATE)
     def log_decision(
@@ -174,6 +192,21 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
         except DecisionError as e:
             raise ToolError(str(e)) from None
 
+    @mcp.tool(annotations=REPLACE)
+    def draft_memo(
+        decision_id: Annotated[str, Field(description="Id of the logged decision, for example 'D1'.")],
+        instructions: Annotated[list[str], Field(description="One to four actions for District TB Officers. Each is one polite, plain sentence with one action that carries out the decision. Add no targets, figures or dates.")],
+        early_sign: Annotated[str, Field(description="One thing each district can report within weeks, for example 'Share of new patients checked for high risk on the first day, in percent'.")],
+        report_by: Annotated[str, Field(description="When districts report, as YYYY-MM-DD. Use the user's date. If they gave none, do not call this tool; ask them.")],
+    ) -> dict:
+        """Draft a memo from the State Programme Head to all District TB Officers, based on a logged decision. The server adds the figures. It stays a draft until the programme head approves it on the page. Changes a file, so the user is asked to approve first."""
+        _need_lead("draft a memo")
+        try:
+            d = log.draft_memo(decision_id, instructions=instructions, early_sign=early_sign, report_by=report_by)
+        except DecisionError as e:
+            raise ToolError(str(e)) from None
+        return {"decision_id": d["id"], "memo": d["memo"], "next": "Open the page with show_dashboard. The programme head edits, approves and sends the memo there. Say that it is a draft."}
+
     # ---------- the Prefab page ----------
     @mcp.tool(annotations=READ, app=True)
     def show_dashboard(
@@ -192,7 +225,7 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
             raise ToolError(f"These study ids did not come from search_studies: {', '.join(unknown)}. Use ids it returned ({', '.join(list(found)[-8:]) or 'none yet, so call it first'}), or leave study_ids out.")
         page_id = secrets.token_urlsafe(16)
         pages[page_id] = {"state": name, "headline": headline, "studies": [found[i] for i in ids], "can_write": _can_write()}
-        app = dashboard.build(page_id, pages[page_id], log.list(name))
+        app = dashboard.build(page_id, pages[page_id], log.list(name), f"http://{HOST}:{PORT}")
         url = f"http://{HOST}:{PORT}/dashboard/{page_id}"
         return ToolResult(content=f"The page is open for the user at {url}. Do not repeat its contents; say in a sentence or two what to look at first.", structured_content=app, meta={"open_url": url})
 
@@ -208,7 +241,7 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
         session = _page(request)
         if not session:
             return HTMLResponse("<p>This page has closed because the server restarted. Ask the agent to open it again.</p>", 404, private)
-        app = dashboard.build(request.path_params["page_id"], session, log.list(session["state"]))
+        app = dashboard.build(request.path_params["page_id"], session, log.list(session["state"]), str(request.base_url).rstrip("/"))
         return HTMLResponse(app.html(renderer_mode="bundled"), headers=private)
 
     @mcp.custom_route("/dashboard/{page_id}/data", methods=["GET"])
@@ -239,6 +272,31 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
         except ValueError as e:  # covers wrong JSON, wrong numbers and the log's own refusals
             error = str(e)
         return JSONResponse({"error": error, "decisions": log.list(state)}, headers=private)
+
+    @mcp.custom_route("/dashboard/{page_id}/memo", methods=["POST"])
+    async def page_memo(request: Request):
+        session = _page(request)
+        if not session:
+            return JSONResponse({"error": "This page has closed."}, 404, private)
+        if not session["can_write"]:
+            return JSONResponse({"error": "This page was opened with a viewer key, which is read only."}, 403, private)
+        state, error, body = session["state"], "", None
+        try:
+            body = await request.json()
+            given = {k: body.get(k) or 0 for k in ("asked", "confirmed", "sign_value")}
+            given |= {"instructions": str(body.get("instructions") or "").splitlines(), "early_sign": str(body.get("early_sign") or ""), "report_by": str(body.get("report_by") or "")}
+            state = log.memo_step(str(body.get("id") or ""), str(body.get("step") or ""), **given)["state"]
+        except ValueError as e:
+            error = str(e)
+            state = insights.find_state(str(body.get("state"))) if isinstance(body, dict) and body.get("state") in insights.states() else state
+        return JSONResponse({"error": error, "decisions": log.list(state)}, headers=private)
+
+    @mcp.custom_route("/dashboard/{page_id}/memo/{decision_id}", methods=["GET"])
+    async def memo_page(request: Request):
+        d = next((d for d in log.list() if d["id"] == request.path_params["decision_id"]), None) if _page(request) else None
+        if not d or not d.get("memo"):
+            return HTMLResponse("<p>There is no such memo, or the page has closed.</p>", 404, private)
+        return HTMLResponse(memo.page(d), headers=private)
 
     return mcp
 

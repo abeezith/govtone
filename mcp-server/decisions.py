@@ -2,6 +2,8 @@
 
 The server fills in the numbers. The programme head fills in the thinking.
 """
+from __future__ import annotations
+
 import json
 import os
 import re
@@ -41,9 +43,13 @@ class DecisionLog:
         if not self.path.exists():
             return {"next_id": 1, "decisions": []}
         try:
-            return json.loads(self.path.read_text(encoding="utf-8"))
+            book = json.loads(self.path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as e:
             raise DecisionError(f"The decision file {self.path.name} is damaged (line {e.lineno}). Nothing was changed. Ask the user to fix or rename the file.") from e
+        for d in book["decisions"]:  # Decisions logged before 0.5.0 have no memo or challenges.
+            d.setdefault("memo", None)
+            d.setdefault("challenges", [])
+        return book
 
     def _save(self, book: dict) -> None:
         # Write a full copy first, then swap it in: a crash can't leave half a file.
@@ -86,7 +92,7 @@ class DecisionLog:
             "peer_median_then": insights.peer_median(state, indicator), "verdict_then": assess(insights.data())[state]["verdict"],
             "concern": _text("concern", concern), "likely_reason": _text("likely_reason", likely_reason), "decision": _text("decision", decision),
             "learn_from": learn_from, "owner_role": _text("owner_role", owner_role, 80), "expected_value": expected_value, "review_date": review_date,
-            "status": "open", "review": None,
+            "challenges": insights.challenge(state, indicator, expected_value, due, today), "status": "open", "review": None, "memo": None,
         }
         with self.lock:
             book = self._load()
@@ -115,6 +121,58 @@ class DecisionLog:
                 "beyond_peers": None if moved is None or peer_change is None else round(moved - peer_change, 1),
                 "met_expectation": new_value >= d["expected_value"], "learning": learning,
             }
+            self._save(book)
+        return d
+
+    # ---------- the memo: the agent may draft it, only a person can approve, send and count replies ----------
+    @staticmethod
+    def _memo_text(d: dict, instructions: list[str], early_sign: str, report_by: str, today: date) -> dict:
+        steps = [_text("An instruction", i, 220) for i in instructions if i.strip()]
+        if not 1 <= len(steps) <= 4:
+            raise DecisionError(f"The memo has {len(steps)} instructions. Send one to four, each a single action.")
+        try:
+            due = date.fromisoformat(report_by)
+        except ValueError:
+            raise DecisionError(f'report_by "{report_by}" is not a date. Use YYYY-MM-DD.') from None
+        if not today < due <= date.fromisoformat(d["review_date"]):
+            raise DecisionError(f"report_by {report_by} must be after today ({today}) and not after the review on {d['review_date']}. Ask the programme head for a date; do not choose one yourself.")
+        return {"instructions": steps, "early_sign": _text("early_sign", early_sign, 160), "report_by": report_by}
+
+    def draft_memo(self, decision_id: str, *, instructions: list[str], early_sign: str, report_by: str, today: date | None = None) -> dict:
+        today = today or date.today()
+        with self.lock:
+            book = self._load()
+            d = self._find(book, decision_id)
+            if d["status"] != "open":
+                raise DecisionError(f"{d['id']} is closed ({d['status']}), so it needs no memo. Log a new decision first.")
+            if d.get("memo") and d["memo"]["status"] != "draft":
+                raise DecisionError(f"The memo for {d['id']} is already {d['memo']['status']}. It can't be changed. Tell the user.")
+            invented = [n for n in re.findall(r"\d+(?:\.\d+)?", " ".join([*instructions, early_sign])) if n not in re.findall(r"\d+(?:\.\d+)?", d["decision"])]
+            if invented:
+                raise DecisionError(f"The memo has figures that are not in the decision: {', '.join(invented)}. Nothing was saved. Take them out; the server adds the figures, and the programme head can add others on the page.")
+            d["memo"] = {"status": "draft", **self._memo_text(d, instructions, early_sign, report_by, today), "drafted": str(today)}
+            self._save(book)
+        return d
+
+    def memo_step(self, decision_id: str, step: str, *, today: date | None = None, **given) -> dict:
+        """One step a person takes on the page: approve (with their edits), sent, or replies."""
+        today = today or date.today()
+        with self.lock:
+            book = self._load()
+            d = self._find(book, decision_id)
+            memo = d.get("memo")
+            allowed = {"approve": ("draft",), "sent": ("approved",), "replies": ("sent",)}
+            if step not in allowed or not memo or memo["status"] not in allowed[step]:
+                raise DecisionError(f"This step does not fit: the memo is {memo['status'] if memo else 'not drafted'}. The order is approve, sent, then replies.")
+            if step == "approve":
+                memo.update(self._memo_text(d, given["instructions"], given["early_sign"], given["report_by"], today), status="approved", approved=str(today))
+            elif step == "sent":
+                memo.update(status="sent", sent=str(today))
+            else:
+                asked, confirmed, sign = int(given["asked"]), int(given["confirmed"]), float(given["sign_value"])
+                if not (asked > 0 and 0 <= confirmed <= asked and 0 <= sign <= 100):
+                    raise DecisionError("Check the numbers: districts that confirmed can't be more than districts asked, and the early sign is a percentage from 0 to 100.")
+                memo["replies"] = {"date": str(today), "asked": asked, "confirmed": confirmed, "sign_value": sign}
             self._save(book)
         return d
 

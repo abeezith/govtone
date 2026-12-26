@@ -62,7 +62,7 @@ _These are real runs on Gemini 3.5 Flash-Lite, 24 December 2026, with Saturday m
 
 ## TB review tools (Assignment 4)
 
-The same agent can use tools from an MCP server. [`mcp-server/`](mcp-server/README.md) is one: it helps a state TB programme head decide whether the current approach works. It has ten tools, including a live study search, a decision log in a local file and an interactive page built with [Prefab](https://prefab.prefect.io).
+The same agent can use tools from an MCP server. [`mcp-server/`](mcp-server/README.md) is one: it helps a state TB programme head decide whether the current approach works. It has twelve tools, including a live study search, a decision log in a local file and an interactive page built with [Prefab](https://prefab.prefect.io).
 
 The agent asks the server which tools it has, so nothing about them is written into the extension. Every tool that changes data waits for your approval. How to run it, and the single prompt that uses everything: [mcp-server/README.md](mcp-server/README.md).
 

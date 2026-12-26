@@ -6,6 +6,7 @@
 
 "Why" here means where the gap sits, not what caused it. Only the programme head can say what caused it.
 """
+from datetime import date, timedelta
 from difflib import get_close_matches
 from functools import cache
 from statistics import median
@@ -199,3 +200,18 @@ def states_to_learn_from(state: str, indicator: str, count: int = 3) -> dict:
         out["note"] = f"{state} already leads its peer group on this indicator."
     return out
 
+
+def challenge(state: str, indicator: str, expected_value: float, review_date: date, today: date) -> list[str]:
+    """Reasons to think again before a decision is logged. The programme head may still go ahead."""
+    now, peer, out = value(state, indicator), peer_median(state, indicator), []
+    if now is not None and 0 < expected_value - now < 1:
+        out.append(f"Small goal: {expected_value:g}% is only {expected_value - now:.1f} points above today's {now:g}%. A change that small can happen by chance.")
+    if peer is not None and expected_value < peer:
+        out.append(f"Low goal: at {expected_value:g}% the state would still be below similar states, which are at {peer:g}% today.")
+    gaps = {k: value(state, k) - peer_median(state, k) for k in LABELS if value(state, k) is not None and peer_median(state, k) is not None}
+    worst = min(gaps, key=gaps.get) if gaps else None
+    if worst and worst != indicator and gaps[worst] < min(0, gaps.get(indicator, 0)) - 1:
+        out.append(f"Larger gap elsewhere: {SHORT[worst].lower()} is {value(state, worst):g}%, against {peer_median(state, worst):g}% in similar states.")
+    if indicator == "treatment_success" and review_date < today + timedelta(days=365):
+        out.append("Too early for the cure rate: treatment takes six months or more, and the published rate covers patients found a year earlier. Agree on an early sign that districts can report sooner.")
+    return out

@@ -37,7 +37,7 @@ $('ag-holidays').addEventListener('change', () => chrome.storage.local.set({ age
 
 // ---------- the TB review server (MCP) ----------
 let server = null;
-const SERVER_QUESTION = 'Karnataka is my state. Is our TB approach working, and which states should we learn from to cure more patients? Find published studies on what works. Then log this decision for me: check every new patient for high risk on the first day, because I think high-risk patients are spotted late. The State TB Officer owns it, we expect 87% cured, and we review it on 30 June 2027. Finally, open the review page.';
+const SERVER_QUESTION = 'Karnataka is my state. Is our TB approach working, and which states should we learn from to cure more patients? Find published studies on what works. Then log this decision for me: check every new patient for high risk on the first day, because I think high-risk patients are spotted late. The State TB Officer owns it, we expect 87% cured, and we review it on 30 June 2027. Draft a memo that asks District TB Officers to start this and report by 28 February 2027. Finally, open the review page.';
 async function connectServer(key) {
   $('ag-srv-connect').disabled = true;
   $('ag-srv-status').textContent = 'Connecting…';
@@ -124,7 +124,12 @@ async function confirmReminder(r, signal) {
 }
 function confirmChange(tool, args, notMine, signal) {
   const details = el('dl');
-  for (const [k, v] of Object.entries(args)) details.append(el('dt', k.replace(/_/g, ' ')), el('dd', `${v}${notMine.includes(k) ? '  ⚠ Not in your request. The agent chose this.' : ''}`, notMine.includes(k) ? 'warn' : undefined));
+  for (const [k, v] of Object.entries(args)) details.append(el('dt', k.replace(/_/g, ' ')), el('dd', `${Array.isArray(v) ? v.join('\n') : v}${notMine.includes(k) ? '  ⚠ Not in your request. The agent chose this.' : ''}`, notMine.includes(k) ? 'warn' : undefined));
+  // Instructions go to officials, so GovTone's own rules check how they sound.
+  if (Array.isArray(args.instructions)) {
+    const notes = GovToneAgentTools.toneNotes(args.instructions);
+    details.append(el('dt', 'tone check'), notes.length ? el('dd', notes.join('\n'), 'warn') : el('dd', 'Polite and plain.'));
+  }
   return askUser({ text: `The agent wants to change your decision log: ${tool.title}`, details, yesLabel: 'Approve', noLabel: 'Decline', status: 'Waiting for your approval.' }, signal);
 }
 

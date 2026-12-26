@@ -122,6 +122,12 @@
     }
   };
 
+  /** How instructions to officials sound: harsh or machine-made wording, from the GovTone linter. */
+  function toneNotes(instructions) {
+    return Lint.lint(instructions.join('\n'), { reader: 'official', length: 'long' }).issues
+      .filter((i) => i.rule === 'directive' || i.rule === 'ai-tell').map((i) => `"${i.match}": ${i.fix}`);
+  }
+
   /** Numbers and dates the user never wrote. The approval card points them out, so an invented figure can't slip past. */
   function notFromUser(args, question) {
     const said = (question.match(/\d+(?:\.\d+)?/g) || []).map(Number);
@@ -164,7 +170,7 @@
     }
   }
 
-  const api = { TOOLS, run, runRemote, notFromUser };
+  const api = { TOOLS, run, runRemote, notFromUser, toneNotes };
   if (isNode) module.exports = api;
   else root.GovToneAgentTools = api;
 })(typeof self !== 'undefined' ? self : this);
