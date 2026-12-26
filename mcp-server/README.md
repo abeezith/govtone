@@ -32,6 +32,8 @@ Figures are published state totals for 2022 and 2023. There is no patient data. 
 - Four tabs, one for each question. The last one compares what happened with where the state would be if it had moved like its peers.
 - A form logs a decision and shows the server's refusal if something is wrong.
 
+Real run on Gemini 3.5 Flash-Lite, 8 queries: [log](../docs/logs/4-tb-review-decision-to-memo.md). In it the agent added an instruction the user had not decided. Version 0.5.2 tells it to suggest such actions, not write them into the memo.
+
 ## From decision to action
 
 1. The agent challenges the decision, logs it, and drafts a memo with one to four instructions and an early sign districts can report within weeks.
