@@ -23,9 +23,11 @@ Personal project built while learning in the EAG course. Same approach as Redact
    - **Replace in page stays locked** until every check passes, including no missing inputs (such as a date the model could not know) and a tone score above your threshold. Copy always works.
 4. **Benchmark** (`benchmark/benchmark.html`, linked from Settings): runs 16 synthetic emails × N runs on two models and produces a results table (success, valid-JSON rate, latency, cost). See [docs/RESULTS.md](docs/RESULTS.md) once it has been run.
 
-5. **Follow-up agent** (the "Follow-up agent" tab, Assignment 3): paste action items from Meeting Ledger, ask a question, and watch the agent work. See below.
+5. **Agentic Flow** (the "Agentic Flow" tab): one agent loop, two sections. Each keeps its own question, run and answer, and gives the agent only its own tools.
+   - **Decision Making** (Assignment 4): connect the [TB review server](mcp-server/README.md), ask whether the approach works, borrow a practice, log a decision and draft the memo.
+   - **Follow-up** (Assignment 3): paste action items from Meeting Ledger, ask what is overdue, and get a polite nudge. See below.
 
-## Follow-up agent
+## Follow-up (Agentic Flow tab)
 
 **Demo video (3 min):** [My AI Agent Tried to Go Back in Time (Then Fixed Itself)](https://youtu.be/iOo_0tBGkBY)
 

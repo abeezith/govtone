@@ -63,7 +63,7 @@ Needs Python 3.10 or newer.
 - **Windows:** double-click `start-windows.bat`.
 - **Mac or Linux:** `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/python server.py`
 
-The first start makes the two keys and saves them in `.env`, which git ignores. Load the extension (see the [main README](../README.md#install-developer-mode)), open **Follow-up agent**, paste a key under **TB review tools** and press **Connect**.
+The first start makes the two keys and saves them in `.env`, which git ignores. Load the extension (see the [main README](../README.md#install-developer-mode)), open **Agentic Flow**, choose **Decision Making**, paste a key under **TB review tools** and press **Connect**.
 
 ## Tests
 

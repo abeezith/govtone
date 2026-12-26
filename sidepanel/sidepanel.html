@@ -13,7 +13,7 @@
 
   <nav class="tabs" role="tablist">
     <button type="button" role="tab" id="tab-tone" aria-controls="view-tone" aria-selected="true">Tone check</button>
-    <button type="button" role="tab" id="tab-agent" aria-controls="view-agent" aria-selected="false">Follow-up agent</button>
+    <button type="button" role="tab" id="tab-agent" aria-controls="view-agent" aria-selected="false">Agentic Flow</button>
   </nav>
 
   <section>
@@ -104,6 +104,13 @@
 
   <main id="view-agent" role="tabpanel" aria-labelledby="tab-agent" hidden>
     <section>
+      <div class="flows" role="group" aria-label="What do you want to do?">
+        <button type="button" id="flow-decide" aria-pressed="true">Decision Making</button>
+        <button type="button" id="flow-follow" aria-pressed="false">Follow-up</button>
+      </div>
+      <p id="flow-about" class="small muted"></p>
+    </section>
+    <section id="ag-decide">
       <strong>TB review tools</strong> <span id="ag-srv-status" class="small muted" role="status">Not connected</span>
       <div class="row">
         <input id="ag-srv-key" type="password" placeholder="Access key (lead or viewer)" autocomplete="off" aria-label="Access key for the TB review server">
@@ -112,9 +119,9 @@
       </div>
       <details id="ag-srv-box" hidden><summary class="small">What the server offers</summary><ul id="ag-srv-tools" class="small"></ul></details>
       <div class="row"><button id="ag-srv-sample" type="button" hidden>Use the example question</button></div>
-      <p class="muted small">Optional. Start mcp-server on this computer first. A lead key can change the decision log after you approve; a viewer key can only read.</p>
+      <p class="muted small">Start mcp-server on this computer first. A lead key can change the decision log after you approve; a viewer key can only read.</p>
     </section>
-    <section>
+    <section id="ag-follow" hidden>
       <label>Action items from Meeting Ledger (use its Copy button)
         <textarea id="ag-items" rows="6" placeholder="[ ] Ravi: Send the volunteer list (due Fri 18 Dec) · Camp review, 14 Dec"></textarea>
       </label>
@@ -127,14 +134,14 @@
     </section>
     <section>
       <label>Question
-        <textarea id="ag-question" rows="3" placeholder="What's overdue, and who should I nudge first?"></textarea>
+        <textarea id="ag-question" rows="3"></textarea>
       </label>
       <div class="row">
         <button id="ag-run" type="button" class="primary">Run agent</button>
         <button id="ag-stop" type="button" hidden>Stop</button>
         <span id="ag-status" class="muted" role="status"></span>
       </div>
-      <p class="muted small">Your question and the items the agent looks up are sent to the model above. Phone numbers, emails, Aadhaar and PAN are masked first. With the TB review tools connected, what those tools return goes to the model too.</p>
+      <p id="ag-sent" class="muted small"></p>
     </section>
     <section id="ag-chain-box" hidden>
       <strong>Reasoning chain</strong>

@@ -50,7 +50,10 @@ body.demo #raw { max-height: none; }
 #raw .j-k { color: #93c5fd; } #raw .j-s { color: #fde68a; } #raw .j-num { color: #86efac; }
 #raw .j-n, #raw .j-b { color: #f9a8d4; } #raw .j-p { color: #94a3b8; }
 
-/* ---------- follow-up agent ---------- */
+/* ---------- agentic flow ---------- */
+.flows { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; background: #f2f4f7; border-radius: 8px; }
+.flows button { border: 0; background: none; color: var(--muted); }
+.flows button[aria-pressed="true"] { background: #fff; color: var(--accent); font-weight: 600; box-shadow: 0 1px 2px rgb(16 24 40 / 15%); }
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
 .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); }
 .tabs button[aria-selected="true"] { color: var(--accent); border-color: var(--accent); font-weight: 600; }

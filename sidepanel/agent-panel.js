@@ -1,5 +1,5 @@
 /* global $, el, grow, GovToneGuards, GovToneActions, GovToneAgent, GovToneReminders, GovToneSamples, GovToneSettings, GovToneMcp */
-// The follow-up agent tab. Uses $, el and grow from sidepanel.js.
+// The Agentic Flow tab: one agent, two sections. Decision Making works with the TB review server, Follow-up with a pasted list. Uses $, el and grow from sidepanel.js.
 'use strict';
 
 function showTab(name) {
@@ -11,6 +11,50 @@ function showTab(name) {
   chrome.storage.local.set({ panelTab: name });
 }
 for (const t of ['tone', 'agent']) $(`tab-${t}`).addEventListener('click', () => showTab(t));
+
+// ---------- the two sections ----------
+// Each section keeps its own question, run and answer, and gives the agent only its own tools.
+const FLOWS = {
+  decide: {
+    about: 'Is our approach working, what can we borrow, and what do we decide?', ask: 'Is our TB approach working in Karnataka, and what should we try next?',
+    sent: 'Your question and what the TB review tools return are sent to the model above. Phone numbers, emails, Aadhaar and PAN in your question are masked first.'
+  },
+  follow: {
+    about: 'What is overdue from our meetings, and who needs a polite nudge?', ask: "What's overdue, and who should I nudge first?",
+    sent: 'Your question and the items the agent looks up are sent to the model above. Phone numbers, emails, Aadhaar and PAN are masked first.'
+  }
+};
+const RUN_BOXES = ['ag-chain-box', 'ag-answer-box', 'ag-log-box'];
+const kept = {}; // what each section last showed
+let flow = 'decide';
+let last = null; // { question, events, error }
+function showFlow(name) {
+  if (name !== flow) {
+    kept[flow] = {
+      last, question: $('ag-question').value, chain: [...$('ag-chain').childNodes], hidden: RUN_BOXES.map((id) => $(id).hidden),
+      text: ['ag-answer', 'ag-info', 'ag-status'].map((id) => $(id).textContent)
+    };
+    const k = kept[name] || { last: null, question: '', chain: [], hidden: [true, true, true], text: ['', '', ''] };
+    last = k.last;
+    $('ag-question').value = k.question;
+    $('ag-chain').replaceChildren(...k.chain);
+    RUN_BOXES.forEach((id, i) => { $(id).hidden = k.hidden[i]; });
+    ['ag-answer', 'ag-info', 'ag-status'].forEach((id, i) => { $(id).textContent = k.text[i]; });
+    flow = name;
+  }
+  for (const f of Object.keys(FLOWS)) {
+    $(`flow-${f}`).setAttribute('aria-pressed', f === flow);
+    $(`ag-${f}`).hidden = f !== flow;
+  }
+  $('flow-about').textContent = FLOWS[flow].about;
+  $('ag-question').placeholder = FLOWS[flow].ask;
+  $('ag-sent').textContent = FLOWS[flow].sent;
+  grow($('ag-items')); grow($('ag-question'));
+  showReminders();
+}
+for (const f of Object.keys(FLOWS)) {
+  $(`flow-${f}`).addEventListener('click', () => { showFlow(f); chrome.storage.local.set({ agentFlow: f }); });
+}
 
 // ---------- the pasted list ----------
 function showParsed() {
@@ -37,6 +81,7 @@ $('ag-holidays').addEventListener('change', () => chrome.storage.local.set({ age
 
 // ---------- the TB review server (MCP) ----------
 let server = null;
+const CONNECT_FIRST = 'Connect the TB review tools first, then run again.';
 const SERVER_QUESTION = 'Karnataka is my state. Is our TB approach working, and which states should we learn from to cure more patients? Find published studies on what works. Then log this decision for me: check every new patient for warning signs on the day of diagnosis and refer anyone who has one immediately, because I think high-risk patients are spotted late. The State TB Officer owns it, we expect 87% cured, and we review it on 30 June 2027. Draft a memo that asks District TB Officers to do this, to keep each referral open until the hospital confirms it has seen the patient, and to report by 28 February 2027 the share of referred patients whose arrival was confirmed. Finally, open the review page.';
 async function connectServer(key) {
   $('ag-srv-connect').disabled = true;
@@ -45,6 +90,7 @@ async function connectServer(key) {
     server = await GovToneMcp.connect({ key });
     await chrome.storage.local.set({ tbServerKey: key });
     $('ag-srv-status').textContent = `Connected: ${server.tools.length} tools`;
+    if ($('ag-status').textContent === CONNECT_FIRST) $('ag-status').textContent = '';
     $('ag-srv-tools').replaceChildren(...server.tools.map((t) => {
       const li = el('li');
       li.append(el('code', t.name), ` ${t.readOnly ? 'reads' : 'changes data, asks you first'}`);
@@ -66,10 +112,8 @@ $('ag-srv-off').addEventListener('click', async () => {
   for (const id of ['ag-srv-box', 'ag-srv-off', 'ag-srv-sample']) $(id).hidden = true;
 });
 $('ag-srv-sample').addEventListener('click', () => {
-  $('ag-items').value = '';
   $('ag-question').value = SERVER_QUESTION;
-  grow($('ag-items')); grow($('ag-question'));
-  showParsed();
+  grow($('ag-question'));
 });
 
 // ---------- the reasoning chain ----------
@@ -134,22 +178,24 @@ function confirmChange(tool, args, notMine, signal) {
 }
 
 // ---------- run ----------
-let last = null; // { question, events, error }
 let stopper = null;
 $('ag-run').addEventListener('click', async () => {
+  const deciding = flow === 'decide';
+  if (deciding && !server) { $('ag-status').textContent = CONNECT_FIRST; return; }
   const events = [];
   $('ag-chain').replaceChildren();
-  for (const id of ['ag-chain-box', 'ag-answer-box', 'ag-log-box']) $(id).hidden = true;
-  $('ag-run').disabled = true;
+  for (const id of RUN_BOXES) $(id).hidden = true;
+  // A run belongs to its section, so the switch waits until it ends.
+  for (const id of ['ag-run', 'flow-decide', 'flow-follow']) $(id).disabled = true;
   $('ag-stop').hidden = false;
   stopper = new AbortController();
   const question = $('ag-question').value.trim();
   try {
     const r = await GovToneAgent.run({
-      question, actionsText: $('ag-items').value, holidaysText: $('ag-holidays').value,
+      question, actionsText: deciding ? '' : $('ag-items').value, holidaysText: $('ag-holidays').value,
       settings: await GovToneSettings.load(), signal: stopper.signal,
       confirmReminder: (r) => confirmReminder(r, stopper.signal),
-      server, confirmChange: (tool, args, notMine) => confirmChange(tool, args, notMine, stopper.signal),
+      server: deciding ? server : null, confirmChange: (tool, args, notMine) => confirmChange(tool, args, notMine, stopper.signal),
       openPage: (url) => chrome.tabs.create({ url }),
       onStatus: (m) => { $('ag-status').textContent = m; },
       onEvent: (e) => { events.push(e); $('ag-chain-box').hidden = false; showEvent(e); }
@@ -166,7 +212,7 @@ $('ag-run').addEventListener('click', async () => {
     last = { question: GovToneGuards.maskPII(question).text, events, error: msg };
   } finally {
     $('ag-log-box').hidden = !events.length;
-    $('ag-run').disabled = false;
+    for (const id of ['ag-run', 'flow-decide', 'flow-follow']) $(id).disabled = false;
     $('ag-stop').hidden = true;
   }
 });
@@ -194,7 +240,7 @@ function whenText(ms) {
 }
 async function showReminders() {
   const all = (await GovToneReminders.list()).sort((a, b) => a.when - b.when);
-  $('ag-rem-box').hidden = !all.length;
+  $('ag-rem-box').hidden = !all.length || flow !== 'follow';
   $('ag-reminders').replaceChildren(...all.map((r) => {
     const li = el('li');
     const b = el('button', 'Delete');
@@ -207,9 +253,9 @@ async function showReminders() {
 chrome.storage.onChanged.addListener((c) => { if (c[GovToneReminders.KEY]) showReminders(); });
 
 (async () => {
-  const s = await chrome.storage.local.get(['panelTab', 'agentHolidays', 'tbServerKey']);
+  const s = await chrome.storage.local.get(['panelTab', 'agentFlow', 'agentHolidays', 'tbServerKey']);
   $('ag-holidays').value = s.agentHolidays || '';
+  showFlow(FLOWS[s.agentFlow] ? s.agentFlow : 'decide');
   if (s.panelTab === 'agent') showTab('agent');
-  showReminders();
   if (s.tbServerKey) { $('ag-srv-key').value = s.tbServerKey; connectServer(s.tbServerKey); }
 })();

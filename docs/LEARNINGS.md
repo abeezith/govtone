@@ -45,6 +45,8 @@ Then I asked for pages that read as fast as the 2 by 2 map (0.6.0). What worked 
 
 But a clear recommendation is not a prescription. One size does not fit all, so in 0.6.1 each practice first asks three questions about the local situation, such as whether a hospital bed is within reach. The answers change the draft decision. The tool brings the evidence and the person brings the context.
 
+The panel had the same problem of one size for all: one "Follow-up agent" tab held two different jobs. In 0.6.2 the tab is called Agentic Flow, with a Decision Making section and a Follow-up section. The agent loop is shared, but each section gives the agent only its own tools, so there is less for the user and the model to mix up.
+
 What the data said about Karnataka in 2023: finding 81.9% (8,138 patients short of the cut-off) and curing 84.6% (only 339 short). Deaths, 6.7% against 3.8% for similar states, explain more of the curing gap than patients who stop treatment.
 
 **Reflection.** _To be written by me after the first real run._
