@@ -37,6 +37,8 @@ My own rule for silent districts is now in the code (0.5.1): remind once, and if
 
 The first real run of the full loop used all the needed tools from one prompt. It also added an instruction to the memo that I had not decided (immediate referral), and the tone check called it polite. Now the agent may only suggest extra actions, and the tone check flags orders (0.5.2).
 
+The tone check then flagged "immediate" as harsh. National TB guidance uses that very word for referring a patient with warning signs, so the check was wrong and I had it changed (0.5.3). A style rule must never soften a clinical instruction. I also made the early sign "arrival confirmed" and not "referral made", because a referral on paper helps no patient.
+
 What the data said about Karnataka in 2023: finding 81.9% (8,138 patients short of the cut-off) and curing 84.6% (only 339 short). Deaths, 6.7% against 3.8% for similar states, explain more of the curing gap than patients who stop treatment.
 
 **Reflection.** _To be written by me after the first real run._

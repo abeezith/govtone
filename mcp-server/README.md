@@ -23,7 +23,7 @@ Figures are published state totals for 2022 and 2023. There is no patient data. 
 
 ## One prompt that uses all of it
 
-> Karnataka is my state. Is our TB approach working, and which states should we learn from to cure more patients? Find published studies on what works. Then log this decision for me: check every new patient for high risk on the first day, because I think high-risk patients are spotted late. The State TB Officer owns it, we expect 87% cured, and we review it on 30 June 2027. Draft a memo that asks District TB Officers to start this and report by 28 February 2027. Finally, open the review page.
+> Karnataka is my state. Is our TB approach working, and which states should we learn from to cure more patients? Find published studies on what works. Then log this decision for me: check every new patient for warning signs on the day of diagnosis and refer anyone who has one immediately, because I think high-risk patients are spotted late. The State TB Officer owns it, we expect 87% cured, and we review it on 30 June 2027. Draft a memo that asks District TB Officers to do this, to keep each referral open until the hospital confirms it has seen the patient, and to report by 28 February 2027 the share of referred patients whose arrival was confirmed. Finally, open the review page.
 
 ## The Prefab page
 
@@ -32,7 +32,7 @@ Figures are published state totals for 2022 and 2023. There is no patient data. 
 - Four tabs, one for each question. The last one compares what happened with where the state would be if it had moved like its peers.
 - A form logs a decision and shows the server's refusal if something is wrong.
 
-Real run on Gemini 3.5 Flash-Lite, 8 queries: [log](../docs/logs/4-tb-review-decision-to-memo.md). In it the agent added an instruction the user had not decided. Version 0.5.2 tells it to suggest such actions, not write them into the memo.
+Real run on Gemini 3.5 Flash-Lite, 8 queries: [log](../docs/logs/4-tb-review-decision-to-memo.md). In it the agent added an instruction the user had not decided. Version 0.5.2 tells it to suggest such actions, not write them into the memo. The example question above now includes that step, decided by the user and checked against the [national guidance](https://tbcindia.mohfw.gov.in/wp-content/uploads/2025/07/National-Guidance-on-Differential-TB-Care_Final_March-2025-3.pdf) (section 2.3.2 and page 26): refer at once, and track the patient until the facility has seen them.
 
 ## From decision to action
 

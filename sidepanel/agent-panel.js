@@ -37,7 +37,7 @@ $('ag-holidays').addEventListener('change', () => chrome.storage.local.set({ age
 
 // ---------- the TB review server (MCP) ----------
 let server = null;
-const SERVER_QUESTION = 'Karnataka is my state. Is our TB approach working, and which states should we learn from to cure more patients? Find published studies on what works. Then log this decision for me: check every new patient for high risk on the first day, because I think high-risk patients are spotted late. The State TB Officer owns it, we expect 87% cured, and we review it on 30 June 2027. Draft a memo that asks District TB Officers to start this and report by 28 February 2027. Finally, open the review page.';
+const SERVER_QUESTION = 'Karnataka is my state. Is our TB approach working, and which states should we learn from to cure more patients? Find published studies on what works. Then log this decision for me: check every new patient for warning signs on the day of diagnosis and refer anyone who has one immediately, because I think high-risk patients are spotted late. The State TB Officer owns it, we expect 87% cured, and we review it on 30 June 2027. Draft a memo that asks District TB Officers to do this, to keep each referral open until the hospital confirms it has seen the patient, and to report by 28 February 2027 the share of referred patients whose arrival was confirmed. Finally, open the review page.';
 async function connectServer(key) {
   $('ag-srv-connect').disabled = true;
   $('ag-srv-status').textContent = 'Connecting…';

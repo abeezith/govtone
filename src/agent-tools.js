@@ -122,12 +122,10 @@
     }
   };
 
-  /** How instructions to officials sound: harsh or machine-made wording, from the GovTone linter. */
+  /** How instructions to officials sound: harsh or machine-made wording, from the GovTone linter. "Immediately" is allowed: national TB guidance uses it for urgent referral, and a number of hours could be read as leave to wait. */
   function toneNotes(instructions) {
     const notes = Lint.lint(instructions.join('\n'), { reader: 'official', length: 'long' }).issues
-      .filter((i) => i.rule === 'directive' || i.rule === 'ai-tell').map((i) => `"${i.match}": ${i.fix}`);
-    const text = instructions.join('\n');
-    if (/\bimmediate\b/i.test(text)) notes.push('"immediate": Say how soon, for example "the same day".');
+      .filter((i) => (i.rule === 'directive' && !/^immediately$/i.test(i.match)) || i.rule === 'ai-tell').map((i) => `"${i.match}": ${i.fix}`);
     const bare = instructions.filter((i) => !/\b(please|request|kindly|help)\b/i.test(i)).length;
     if (bare) notes.push(`${bare} of ${instructions.length} instructions read as orders. Start with "Please".`);
     return notes;
