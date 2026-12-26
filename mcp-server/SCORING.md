@@ -2,7 +2,7 @@
 
 Fixed rules that turn published TB data into a verdict a state programme head can act on. The rules run in code ([scoring.py](scoring.py)), so the same data always gives the same verdict. The language model only explains the result.
 
-**Status: draft.** The two cut-offs marked *proposed* need a programme expert's decision.
+**Status:** the finding and curing cut-offs were chosen by Abhijeet on 26 December 2026. Items marked *proposed* are still open to review.
 
 ## Three questions, kept apart
 
@@ -23,8 +23,8 @@ A single number would let high volume hide poor outcomes. In 2023 Kerala reached
 
 | Gate | Cut-off | Where it comes from |
 |---|---|---|
-| Finding: notified / target | 90% (*proposed*) | The target itself is 100%. India reached 92.4% in 2023. No source gives a pass mark |
-| Curing: treatment success | 85% (*proposed*) | TB Mukt Panchayat criterion. The National Strategic Plan aimed for 88% in 2023 and above 90% from 2024 |
+| Finding: notified / target | 90% | Our choice: no source gives a pass mark. The target itself is 100%, and India reached 92.4% in 2023 |
+| Curing: treatment success | 85% | TB Mukt Panchayat criterion. The National Strategic Plan aimed for 88% in 2023 and above 90% from 2024 |
 | Smallest group to judge | 100 patients (*proposed*) | Statistical caution: in a tiny group, one patient moves the percentage a lot |
 
 What changes if the cut-offs move (35 states and UTs get a verdict; Lakshadweep is too small):

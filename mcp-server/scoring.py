@@ -30,7 +30,7 @@ WEIGHTS = {
 class CutOffs:
     """The numbers a programme head can change. Everything else follows from them."""
 
-    notification: float = 90  # % of target. PROPOSED: the target itself is 100; India reached 92.4 in 2023
+    notification: float = 90  # % of target. Our choice, no source gives a pass mark: the target itself is 100; India reached 92.4 in 2023
     treatment_success: float = 85  # %. TB Mukt Panchayat criterion; the national plan aimed for 88 in 2023
     min_cohort: int = 100  # PROPOSED: below this many patients, a percentage swings too much to judge
 
