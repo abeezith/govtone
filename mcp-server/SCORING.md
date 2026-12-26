@@ -8,9 +8,9 @@ Fixed rules that turn published TB data into a verdict a state programme head ca
 
 | Question | How it is answered | Basis |
 |---|---|---|
-| How well is the programme run? | TB score out of 100 | Official TB Index weights |
+| How well is the programme run? | The official TB score out of 100, as published | India TB Report 2024 |
 | Is it working? | Two gates: finding patients **and** curing them. Both must pass | Cut-offs below |
-| Is it ahead of similar places? | Score against the median of its peer group | Programme's 2019 state groups |
+| Is it ahead of similar places? | The official score against the median of the other states in its group, with its rank | Programme's 2019 state groups |
 
 A single number would let high volume hide poor outcomes. In 2023 Kerala reached 99% of its notification target, but 81.8% of its earlier cohort was treated successfully, so it passes one gate and fails the other.
 
@@ -31,12 +31,14 @@ What changes if the cut-offs move (35 states and UTs get a verdict; Lakshadweep 
 
 | Finding | Curing | Sustain | Learn | Redesign | Urgent |
 |---|---|---|---|---|---|
-| **90** | **85** | 9 | 5 | 9 | 12 |
+| **90** | **85** | 11 | 3 | 7 | 14 |
 | 90 | 88 | 5 | 2 | 13 | 15 |
-| 95 | 85 | 8 | 2 | 10 | 15 |
+| 95 | 85 | 9 | 1 | 9 | 16 |
 | 100 | 88 | 2 | 0 | 16 | 17 |
 
-## The score
+## Our own score
+
+The official score decides ahead or behind. Ours is worked out from the published tables, for two reasons: it shows which indicator pulls a state down, and it can score districts and blocks, which have no published score. When the two differ by more than 5 points, the page says so and why.
 
 | Indicator | Weight | Calculation | 2023 target | Report table (page) |
 |---|---|---|---|---|
@@ -81,7 +83,7 @@ The India TB Report 2023 gives finding and curing for 2022, so two years can be 
 - Notification depends on how the target was set, and on how much testing is done.
 - Death and success rates also reflect age, other illness and how completely deaths are reported. A failed gate is a reason to look closer, not proof of poor work.
 - Peer groups come from a 2019 review. Ladakh is placed with the union territories (our assumption).
-- Karnataka's nutrition figure is incomplete in the report, so its score rests on 75 points. Peers are scored on the same indicators when a state is compared with them. On that basis Karnataka is 0.8 points above the peer median, which is about level.
+- **Karnataka: 76.25 official, 85.1 ours.** Its nutrition figure is incomplete in the report, so our score leaves it out and rests on 75 points. Counted as zero, ours would be 75.1, close to the official score. That may be the reason, but the report does not say. Until version 0.8.0 our score decided the verdict, and it wrongly put Karnataka ahead of its peers. By the official score it is 19th of 21 large states.
 - Punjab's nutrition figure (5%) is printed that way in the report.
 
 ## Sources

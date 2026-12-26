@@ -229,7 +229,7 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
 
     @mcp.tool(annotations=REPLACE)
     def delete_decision(decision_id: Annotated[str, Field(description="Id from list_decisions, for example 'D1'.")]) -> dict:
-        """Remove a decision that was logged by mistake. To close a decision that is over, use review_decision instead, so the learning is kept. Changes a file, so the user is asked to approve first."""
+        """Remove a decision that was logged by mistake. The user can bring it back on the page; you can't. To close a decision that is over, use review_decision instead, so the learning is kept. Changes a file, so the user is asked to approve first."""
         _need_lead("delete a decision")
         try:
             return {"deleted": log.delete(decision_id)}
@@ -255,10 +255,9 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
     @mcp.tool(annotations=READ, app=True)
     def show_dashboard(
         state: State,
-        headline: Annotated[str, Field(max_length=400, description="Your reading for the programme head in one or two plain sentences, using only figures the tools returned.")],
         study_ids: Annotated[list[str] | None, Field(description="Ids from search_studies worth reading, for example ['MED:12345']. At most five.")] = None,
     ) -> ToolResult:
-        """Open an interactive page for the programme head: verdict, map of states, gaps, what to borrow, change over time and the decision log. Call it last, once the facts are in."""
+        """Open an interactive page for the programme head: verdict, map of states, gaps, what to borrow, change over time and the decision log. The server writes the words and figures on it. Call it last, once the facts are in."""
         try:
             name = insights.find_state(state)
         except insights.Unknown as e:
@@ -270,9 +269,9 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
         page_id = secrets.token_urlsafe(16)
         while len(pages) >= 100:  # the oldest page closes first, so open pages can't fill the memory
             pages.pop(next(iter(pages)))
-        pages[page_id] = {"state": name, "headline": headline, "studies": [found[i] for i in ids], "can_write": _can_write()}
+        pages[page_id] = {"state": name, "studies": [found[i] for i in ids], "can_write": _can_write()}
         try:
-            app = dashboard.build(page_id, pages[page_id], log.list(name), f"http://{HOST}:{PORT}")
+            app = dashboard.build(page_id, pages[page_id], log.list(name), log.deleted(name), f"http://{HOST}:{PORT}")
         except DecisionError as e:
             raise ToolError(str(e)) from None
         url = f"http://{HOST}:{PORT}/dashboard/{page_id}"
@@ -291,7 +290,7 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
         session = _page(request)
         if not session:
             return HTMLResponse("<p>This page has closed because the server restarted. Ask the agent to open it again.</p>", 404, private)
-        app = dashboard.build(request.path_params["page_id"], session, log.list(session["state"]), str(request.base_url).rstrip("/"))
+        app = dashboard.build(request.path_params["page_id"], session, log.list(session["state"]), log.deleted(session["state"]), str(request.base_url).rstrip("/"))
         return HTMLResponse(app.html(renderer_mode="bundled"), headers=private)
 
     @mcp.custom_route("/dashboard/{page_id}/data", methods=["GET"])
@@ -305,7 +304,7 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
                 raise ValueError("A cut-off must be a number from 0 to 100.")
             cutoffs = CutOffs(notification=min(100, max(0, float(q["finding"]))), treatment_success=min(100, max(0, float(q["curing"]))))
             name = insights.find_state(q["state"])
-            return JSONResponse(dashboard.page_data(name, cutoffs, log.list(name)), headers=private)
+            return JSONResponse(dashboard.page_data(name, cutoffs, log.list(name), log.deleted(name)), headers=private)
         except DecisionError:
             raise
         except KeyError as e:
@@ -325,11 +324,14 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
         try:
             body = await _body(request)
             state = insights.find_state(str(body.get("state", "")))
+            if body.get("restore"):
+                state = log.restore(str(body["restore"]))["state"]
+                return JSONResponse({"error": "", **dashboard.log_data(log.list(state), log.deleted(state))}, headers=private)
             fields = {k: str(body.get(k) or "") for k in ("indicator", "concern", "likely_reason", "decision", "learn_from", "owner_role", "review_date")}
             log.create(state=state, expected_value=float(body.get("expected_value") or 0), **fields)
         except (ValueError, TypeError) as e:  # covers wrong JSON, wrong numbers and the log's own refusals
             error = str(e)
-        return JSONResponse({"error": error, "decisions": dashboard.with_tracks(log.list(state))}, headers=private)
+        return JSONResponse({"error": error, **dashboard.log_data(log.list(state), log.deleted(state))}, headers=private)
 
     @mcp.custom_route("/dashboard/{page_id}/memo", methods=["POST"])
     @_closed_file
@@ -348,7 +350,7 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
         except (ValueError, TypeError, OverflowError) as e:
             error = str(e)
             state = insights.find_state(str(body.get("state"))) if isinstance(body, dict) and str(body.get("state")) in insights.states() else state
-        return JSONResponse({"error": error, "decisions": dashboard.with_tracks(log.list(state))}, headers=private)
+        return JSONResponse({"error": error, **dashboard.log_data(log.list(state), log.deleted(state))}, headers=private)
 
     @mcp.custom_route("/dashboard/{page_id}/memo/{decision_id}", methods=["GET"])
     @_closed_file

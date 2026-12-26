@@ -33,6 +33,19 @@ def test_our_score_tracks_the_published_tb_score():
     assert mean(abs(a - b) for a, b in zip(ours, theirs)) < 2.5
 
 
+def test_the_official_score_decides_ahead_or_behind():
+    k = RESULT["Karnataka"]  # our own score is 85.1, because its nutrition figure is not printed
+    assert (k["official_score"], k["official_rank"], k["group_size"], k["verdict"]) == (76.25, 19, 21, "Not working and behind")
+    assert all(r["ahead_of_peers"] == (r["official_score"] >= r["official_peer_median"]) for r in RESULT.values() if abs(r["official_score"] - r["official_peer_median"]) > 0.05)
+
+
+def test_a_large_difference_between_the_scores_is_explained():
+    import insights
+    why = insights.state_report("Karnataka")["official_score"]["why_ours_differs"]
+    assert "8.8 points higher" in why and "75.1" in why
+    assert insights.state_report("Kerala")["official_score"]["why_ours_differs"] is None
+
+
 def test_over_achievement_cannot_hide_a_weak_area():
     assert tb_score({"notification": 130, "treatment_success": 60}) == tb_score({"notification": 100, "treatment_success": 60})
 

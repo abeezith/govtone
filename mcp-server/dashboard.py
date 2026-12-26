@@ -70,12 +70,16 @@ def _simple(state: str, report: dict) -> dict:
     }
 
 
-def page_data(state: str, cutoffs: CutOffs, decisions: list[dict]) -> dict:
+def log_data(decisions: list[dict], deleted: list[dict]) -> dict:
+    return {"decisions": with_tracks(decisions), "deleted": [{k: d.get(k, "") for k in ("id", "decision", "deleted_on")} for d in deleted]}
+
+
+def page_data(state: str, cutoffs: CutOffs, decisions: list[dict], deleted: list[dict]) -> dict:
     """Everything the page shows for one state and one pair of cut-offs."""
     report, results = insights.state_report(state, cutoffs), assess(insights.data(), cutoffs)
     group = insights.peers(state)
     table = [
-        {"state": s, "name": NAMES.get(s, s), "finding": insights.value(s, "notification"), "curing": insights.value(s, "treatment_success"), "score": r["score"], "verdict": r["verdict"]}
+        {"state": s, "name": NAMES.get(s, s), "finding": insights.value(s, "notification"), "curing": insights.value(s, "treatment_success"), "score": r["official_score"], "verdict": r["verdict"]}
         for s, r in results.items()
     ]
     points = [{**t, "same_group": t["state"] in group} for t in table]
@@ -95,13 +99,13 @@ def page_data(state: str, cutoffs: CutOffs, decisions: list[dict]) -> dict:
     return {
         "similar": f"Similar to {state}: the {len(group)} other {report['peer_group'].lower()}, as the national programme groups them. \"Middle\" is their median.",
         "state": state, "verdict": report["verdict"], "action": report["action"], "effective": report["effective"], "peer_group": report["peer_group"].lower(),
-        "score": report["score"], "peer_score": report["peer_median_score"], "official": report["official_score"], "notes": report["notes"],
+        "top_line": report["top_line"], "official": report["official_score"], "our_score": report["our_score"], "notes": report["notes"],
         "finding": report["finding"], "curing": report["curing"],
         "count": sum(r["effective"] for r in results.values()), "total": len(results),
         "map": verdict_map(points, state, cutoffs.notification, cutoffs.treatment_success), "table": sorted(table, key=lambda t: -t["score"]),
         "bars": [{"name": r["name"], "mine": r["value"], "peers": r["peer_median"]} for r in report["indicators"]],
         "parts": [{"part": PART_NAMES[p["part"]], "mine": p["value"], "peers": p["peer_median"]} for p in gap["parts"]],
-        "short": gap["patients_short_of_target"], "trends": trends, "learn": learn, "decisions": with_tracks(decisions), "simple": _simple(state, report),
+        "short": gap["patients_short_of_target"], "trends": trends, "learn": learn, **log_data(decisions, deleted), "simple": _simple(state, report),
     }
 
 
@@ -158,7 +162,7 @@ def _studies(studies: list[dict]) -> None:
 
 def _saved(message: str, dialog: str) -> list:
     # The server always answers with the current log, and with an error text when it refused.
-    return [SetState("d.decisions", RESULT.decisions), SetState("problem", RESULT.error), SetState(dialog, "{{ !!$result.error }}"), ShowToast(f"{{{{ $result.error ? 'Not saved' : '{message}' }}}}")]
+    return [SetState("d.decisions", RESULT.decisions), SetState("d.deleted", RESULT.deleted), SetState("problem", RESULT.error), SetState(dialog, "{{ !!$result.error }}"), ShowToast(f"{{{{ $result.error ? 'Not saved' : '{message}' }}}}")]
 
 
 def _problem() -> None:
@@ -261,7 +265,7 @@ def _memo(url: str, can_write: bool) -> None:
                     Button("Record replies", size="sm", on_click=[*pick, SetState("replies_open", True)])
 
 
-def _log(memo_url: str, can_write: bool) -> None:
+def _log(url: str, memo_url: str, can_write: bool) -> None:
     with Row(justify="between", align="center"):
         with Column(gap=0):
             H3("Decisions")
@@ -294,6 +298,12 @@ def _log(memo_url: str, can_write: bool) -> None:
                 _memo(memo_url, can_write)
             with If("!$item.memo && $item.status == 'open'"):
                 Muted("No memo yet. Ask the agent to draft one from this decision.")
+    with If("d.deleted.length"), Column(gap=2):
+        Text("Deleted decisions", css_class="font-semibold")
+        with ForEach("d.deleted"), Row(justify="between", align="center", gap=4):
+            Muted("{{ $item.id }}: {{ $item.decision }} (deleted {{ $item.deleted_on }})")
+            if can_write:
+                Button("Restore", variant="outline", size="sm", on_click=Fetch.post(url, body={"state": "{{ d.state }}", "restore": "{{ $item.id }}"}, on_success=[SetState("d.decisions", RESULT.decisions), SetState("d.deleted", RESULT.deleted), ShowToast("{{ $result.error ? $result.error : 'Decision restored' }}")], on_error=ShowToast("{{ $error }}", variant="error")))
 
 
 def _switch(name: str) -> None:
@@ -397,9 +407,9 @@ def _simple_change() -> None:
             Svg("{{ d.simple.change_map }}", width="100%", css_class="max-w-3xl mx-auto")
 
 
-def build(session_id: str, session: dict, decisions: list[dict], origin: str) -> PrefabApp:
+def build(session_id: str, session: dict, decisions: list[dict], deleted: list[dict], origin: str) -> PrefabApp:
     state, cutoffs, base = session["state"], CutOffs(), f"/dashboard/{session_id}"
-    start = {"state": state, "cut_finding": cutoffs.notification, "cut_curing": cutoffs.treatment_success, "problem": "", "tab": "well", "simple_gap": True, "simple_borrow": True, "simple_change": True, "borrow_pick": "", "form_open": False, "fit_open": False, "fit": {}, **{f"fit_{i}": "" for i in FIT}, "memo_open": False, "replies_open": False, "memo_id": "", "memo_challenges": [], "origin": origin, "d": page_data(state, cutoffs, decisions)}
+    start = {"state": state, "cut_finding": cutoffs.notification, "cut_curing": cutoffs.treatment_success, "problem": "", "tab": "well", "simple_gap": True, "simple_borrow": True, "simple_change": True, "borrow_pick": "", "form_open": False, "fit_open": False, "fit": {}, **{f"fit_{i}": "" for i in FIT}, "memo_open": False, "replies_open": False, "memo_id": "", "memo_challenges": [], "origin": origin, "d": page_data(state, cutoffs, decisions, deleted)}
     refresh = Fetch.get(
         f"{base}/data", params={"state": "{{ state }}", "finding": "{{ cut_finding }}", "curing": "{{ cut_curing }}"},
         on_success=[SetState("d", RESULT), SetState("borrow_pick", "")], on_error=ShowToast("The page could not refresh. Ask the agent to open it again.", variant="error"),
@@ -413,10 +423,9 @@ def build(session_id: str, session: dict, decisions: list[dict], origin: str) ->
             with Select(name="state", value=state, on_change=refresh, aria_label="State", css_class="w-64"):
                 for s in insights.states():
                     SelectOption(s, value=s)
-        if session["headline"]:
-            with Alert():
-                AlertTitle(f"The agent's reading of {state}")
-                AlertDescription(session["headline"])
+        with Alert():
+            AlertTitle("In short")
+            AlertDescription("{{ d.top_line }}")
         with Grid(columns={"default": 1, "md": 3}, gap=4):
             with Card():
                 with CardContent(), Column(gap=3):
@@ -424,7 +433,8 @@ def build(session_id: str, session: dict, decisions: list[dict], origin: str) ->
                     H3("{{ d.verdict }}")
                     with Row(gap=2):
                         Badge("Next step: {{ d.action }}")
-                    P("Programme score {{ d.score }}. Median of {{ d.peer_group }} {{ d.peer_score }}.")
+                    P("Official TB score {{ d.official.value }}, ranked {{ d.official.rank }} of {{ d.official.out_of }} {{ d.peer_group }}. The others' median is {{ d.official.peer_median }}.")
+                    Muted("{{ d.official.why_ours_differs ? d.official.why_ours_differs : 'Our own score, from the printed figures, is ' + d.our_score + '.' }}")
             _gate("Finding patients", "finding", "found")
             _gate("Curing patients", "curing", "cured")
         with Card():
@@ -452,7 +462,7 @@ def build(session_id: str, session: dict, decisions: list[dict], origin: str) ->
                         DataTable(
                             columns=[
                                 DataTableColumn(key="name", header="State", sortable=True), DataTableColumn(key="finding", header="Finding %", sortable=True, align="right"),
-                                DataTableColumn(key="curing", header="Curing %", sortable=True, align="right"), DataTableColumn(key="score", header="Score", sortable=True, align="right"),
+                                DataTableColumn(key="curing", header="Curing %", sortable=True, align="right"), DataTableColumn(key="score", header="Official score", sortable=True, align="right"),
                             ],
                             rows="{{ d.table }}", search=True, search_placeholder="Search states", paginated=True, page_size=8,
                             on_row_click=[SetState("state", "{{ $event.state }}"), refresh],
@@ -503,7 +513,7 @@ def build(session_id: str, session: dict, decisions: list[dict], origin: str) ->
                                     Text(f"{{{{ d.trends.{key}.summary }}}}")
                                     with If(f"d.trends.{key}.caution"):
                                         Badge(f"{{{{ d.trends.{key}.caution }}}}", variant="warning")
-                _log(f"{base}/memo", session["can_write"])
+                _log(f"{base}/decisions", f"{base}/memo", session["can_write"])
         # Kept outside the tabs, so a button in any tab can open them.
         if session["can_write"]:
             _fit_check()

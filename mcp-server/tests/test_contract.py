@@ -106,6 +106,22 @@ def test_a_decision_can_be_created_read_updated_and_deleted(lead, log):
     assert lead.call("list_decisions")[1]["count"] == 0
 
 
+def test_only_a_person_can_bring_a_deleted_decision_back(lead, viewer, http, log):
+    lead.call("log_decision", **DECISION)
+    lead.call("delete_decision", decision_id="D1")
+    failed, text, _ = lead.call("delete_decision", decision_id="D1")
+    assert failed and "Restore button" in text
+    assert http.post(f"{open_page(viewer)}/decisions", json={"state": "Karnataka", "restore": "D1"}).status_code == 403
+    page = open_page(lead)
+    assert http.get(f"{page}/data?state=Karnataka&finding=90&curing=85").json()["deleted"][0]["id"] == "D1"
+    back = http.post(f"{page}/decisions", json={"state": "Karnataka", "restore": "D1"}).json()
+    assert (back["error"], back["decisions"][0]["id"], back["deleted"]) == ("", "D1", [])
+    lead.call("delete_decision", decision_id="D1")
+    lead.call("log_decision", **DECISION)
+    assert "already in the log as D2" in http.post(f"{page}/decisions", json={"state": "Karnataka", "restore": "D1"}).json()["error"]
+    assert [d["id"] for d in log.list()] == ["D2"]
+
+
 def test_sending_the_same_decision_twice_adds_it_once(lead):
     lead.call("log_decision", **DECISION)
     failed, message, _ = lead.call("log_decision", **DECISION)
@@ -207,10 +223,10 @@ def test_unknown_id_and_damaged_file(lead, log):
 # ---------- insight ----------
 @pytest.mark.parametrize("content", [b"[]", b"{}", b"null", b"", b'{"next_id": 2, "decisions": [{}]}', b"\xff\xfe\x00"])
 def test_a_file_that_is_not_a_decision_log_is_reported_and_never_overwritten(lead, http, log, content):
-    _, _, opened = lead.call("show_dashboard", state="Karnataka", headline="Look here.")
+    _, _, opened = lead.call("show_dashboard", state="Karnataka")
     page = opened["_meta"]["open_url"].split("8000")[1]
     log.path.write_bytes(content)
-    for tool, given in (("list_decisions", {}), ("log_decision", DECISION), ("show_dashboard", {"state": "Goa", "headline": "Look here."})):
+    for tool, given in (("list_decisions", {}), ("log_decision", DECISION), ("show_dashboard", {"state": "Goa"})):
         failed, text, _ = lead.call(tool, **given)
         assert failed and "damaged" in text and "Ask the user" in text, tool
     assert http.get(page).status_code == 409
@@ -262,7 +278,7 @@ def test_old_state_names_work_and_a_city_is_not_matched_to_a_state(lead):
 
 
 def test_the_page_answers_a_broken_form_without_failing(lead, http):
-    page = lead.call("show_dashboard", state="Karnataka", headline="Look here.")[2]["_meta"]["open_url"].split("8000")[1]
+    page = lead.call("show_dashboard", state="Karnataka")[2]["_meta"]["open_url"].split("8000")[1]
     for body in ("[]", "null", "not json", json.dumps({**DECISION, "expected_value": [1]})):
         for form in ("decisions", "memo"):
             r = http.post(f"{page}/{form}", content=body)
@@ -315,7 +331,7 @@ def test_study_search_that_stays_down_tells_the_agent_not_to_make_up_studies():
 
 # ---------- the Prefab page ----------
 def open_page(caller):
-    failed, content, result = caller.call("show_dashboard", state="Karnataka", headline="Both cut-offs are missed.")
+    failed, content, result = caller.call("show_dashboard", state="Karnataka")
     assert not failed and "$prefab" in content
     return result["_meta"]["open_url"].removeprefix("http://127.0.0.1:8000")
 
@@ -328,9 +344,21 @@ def test_the_page_opens_and_follows_the_cut_offs(lead, http):
     assert http.get("/dashboard/guessed").status_code == 404
 
 
+def test_the_server_writes_the_top_line_so_the_agent_cannot(lead, http):
+    line = lead.call("assess_state", state="Karnataka")[1]["top_line"]
+    assert "misses both cut-offs" in line and "19th of 21" in line and "6,370 more patients" in line
+    assert line in open_page_data(http, open_page(lead))["top_line"]
+    failed, text, _ = lead.call("show_dashboard", state="Karnataka", headline="All is well.")
+    assert failed and "headline" in text
+
+
+def open_page_data(http, page):
+    return http.get(f"{page}/data?state=Karnataka&finding=90&curing=85").json()
+
+
 def test_the_simple_views_work_for_every_state():
     for state in insights.states():
-        simple = dashboard.page_data(state, CutOffs(), [])["simple"]
+        simple = dashboard.page_data(state, CutOffs(), [], [])["simple"]
         assert simple["gap_line"] and "<svg" in simple["change_map"] and "nan" not in str(simple).lower(), state
     gaps = {g["gap"]: g["patients"] for g in insights.gaps_in_patients("Karnataka")}
     assert list(gaps)[0] == "public_sector_finding" and gaps["died"] == 2224
@@ -341,7 +369,7 @@ def test_every_practice_has_a_source_a_limit_and_a_gap_it_answers(lead):
         assert p["gap"] in insights.PARTS and p["limit"] and p["url"].startswith("https://europepmc.org/article/MED/") and p["result"] in dashboard.RESULTS
     borrow = lead.call("states_to_learn_from", state="Karnataka", indicator="treatment_success")[1]["practices_to_borrow"]
     assert borrow[0]["place"] == "Tamil Nadu" and any(p["result"] == "no effect" for p in borrow)
-    assert lead.call("show_dashboard", state="Karnataka", headline="Look here.", study_ids=[borrow[0]["id"]])[0] is False
+    assert lead.call("show_dashboard", state="Karnataka", study_ids=[borrow[0]["id"]])[0] is False
 
 
 def test_every_practice_that_can_be_copied_asks_about_the_local_situation_first(lead):
@@ -359,5 +387,5 @@ def test_the_page_can_do_only_what_its_opener_could(lead, viewer, http, log):
 
 
 def test_the_page_can_cite_only_studies_that_were_found(lead):
-    failed, message, _ = lead.call("show_dashboard", state="Karnataka", headline="Look here.", study_ids=["MED:999"])
+    failed, message, _ = lead.call("show_dashboard", state="Karnataka", study_ids=["MED:999"])
     assert failed and "did not come from search_studies" in message

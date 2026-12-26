@@ -229,13 +229,39 @@ async function confirmReminder(r, signal) {
   if (ok) await GovToneReminders.add(r);
   return ok;
 }
-function confirmChange(tool, args, notMine, signal) {
-  const details = el('dl');
-  for (const [k, v] of Object.entries(args)) details.append(el('dt', k.replace(/_/g, ' ')), el('dd', `${Array.isArray(v) ? v.join('\n') : v}${notMine.includes(k) ? '  ⚠ Not in your request. The agent chose this.' : ''}`, notMine.includes(k) ? 'warn' : undefined));
+function tr(tag, ...cells) {
+  const row = el('tr');
+  row.append(...cells.map((c) => el(tag, c)));
+  return row;
+}
+/** The text as nodes, with each of these words or figures highlighted. */
+function marked(text, words) {
+  if (!words.length) return [document.createTextNode(text)];
+  const any = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).sort((a, b) => b.length - a.length).join('|');
+  const parts = text.split(new RegExp(`(?<![\\p{L}\\d.,])(${any})(?![\\p{L}\\d]|[.,]\\d)`, 'u'));
+  return parts.map((p, i) => (i % 2 ? el('mark', p) : document.createTextNode(p)));
+}
+function confirmChange(tool, args, { rows, about, challenge }, signal) {
+  const details = el('div');
+  if (about) details.append(el('div', about, 'about'));
+  const table = el('table', undefined, 'compare');
+  table.append(tr('th', '', 'You said', 'Agent will save'));
+  const shown = rows.filter((r) => !(about && r.key === 'decision_id')); // the decision itself stands above the table
+  for (const r of shown) {
+    const saved = el('td');
+    saved.append(...marked(Array.isArray(r.value) ? r.value.join('\n') : String(r.value), r.added));
+    if (r.note) saved.append(el('div', r.note, 'none'));
+    if (r.warn) saved.append(el('div', `⚠ ${r.warn}`, 'warn'));
+    const line = el('tr');
+    line.append(el('th', r.key.replace(/_/g, ' ')), el('td', r.said || (r.chosen ? "Picked from the tool's list" : 'Nothing about this'), r.said ? '' : 'none'), saved);
+    table.append(line);
+  }
+  if (shown.length) details.append(table, el('div', 'Highlighted: not in your request, and for figures not in the tool results either.', 'none'));
+  if (challenge) details.append(el('div', 'Think again about this', 'about'), ...challenge.map((c) => el('div', c, 'point')));
   // Instructions go to officials, so GovTone's own rules check how they sound.
   if (Array.isArray(args.instructions)) {
     const notes = GovToneAgentTools.toneNotes(args.instructions);
-    details.append(el('dt', 'tone check'), notes.length ? el('dd', notes.join('\n'), 'warn') : el('dd', 'Polite and plain.'));
+    details.append(el('div', 'Tone check', 'about'), el('div', notes.length ? notes.join('\n') : 'Polite and plain.', notes.length ? 'warn' : ''));
   }
   return askUser({ text: `The agent wants to change your decision log: ${tool.title}`, details, yesLabel: 'Approve', noLabel: 'Decline', status: 'Waiting for your approval.' }, signal);
 }
@@ -258,13 +284,15 @@ $('ag-run').addEventListener('click', async () => {
       question, actionsText: deciding ? '' : $('ag-items').value, holidaysText: $('ag-holidays').value,
       settings: await GovToneSettings.load(), signal: stopper.signal,
       confirmReminder: (r) => confirmReminder(r, stopper.signal),
-      server: deciding ? server : null, confirmChange: (tool, args, notMine) => confirmChange(tool, args, notMine, stopper.signal),
+      server: deciding ? server : null, confirmChange: (tool, args, checks) => confirmChange(tool, args, checks, stopper.signal),
       openPage: (url) => chrome.tabs.create({ url }),
       onStatus: (m) => { $('ag-status').textContent = m; },
       onEvent: (e) => { events.push(e); $('ag-chain-box').hidden = false; showEvent(e); }
     });
     last = { question: r.question, events };
-    $('ag-answer').textContent = r.answer;
+    $('ag-answer').replaceChildren(...marked(r.answer, r.numbers ? r.numbers.missing : []));
+    $('ag-numbers').textContent = r.numbers ? GovToneAgent.numberLine(r.numbers) : '';
+    $('ag-numbers').className = r.numbers && r.numbers.missing.length ? 'warn' : '';
     $('ag-answer-box').hidden = false;
     $('ag-status').textContent = '';
     $('ag-info').textContent = `${r.model} · ${events.filter((e) => e.type === 'reply').length} queries · tools: ${GovToneAgent.toolsUsed(events)}`;

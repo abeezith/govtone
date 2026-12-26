@@ -3,7 +3,7 @@
 Three separate questions, never mixed into one number:
   1. TB score  - how well is the programme run?     (official TB Index weights)
   2. Effective - does it find AND cure patients?    (two gates that must both pass)
-  3. Peers     - is it ahead of similar places?     (score against the peer-group median, on the same indicators)
+  3. Peers     - is it ahead of similar places?     (the official TB score against the median of similar places)
 """
 import csv
 from dataclasses import dataclass
@@ -132,16 +132,16 @@ def assess(data: dict[str, dict], cutoffs: CutOffs = CutOffs()) -> dict[str, dic
     for s, v in values.items():
         row, group = data[s], peer_group(s)
         score, weight = tb_score(v)
-        # Peers are scored on the indicators this state has. Otherwise a state with a missing weak spot looks better than it is.
-        published = [k for k in v if v[k] is not None]
-        peer_median = median(tb_score({k: values[p][k] for k in published})[0] for p in values if peer_group(p) == group)
         gates = {"finding": v["notification"] >= cutoffs.notification, "curing": v["treatment_success"] >= cutoffs.treatment_success}
-        effective, ahead = all(gates.values()), score >= peer_median
+        # The programme's own published score decides ahead or behind. Ours leaves out what is not published, which can flatter a state.
+        official, others = row["official_tb_score"], [data[p]["official_tb_score"] for p in values if p != s and peer_group(p) == group]
+        effective, ahead = all(gates.values()), official >= median(others)
         small = min(row["notified"], row["outcome_cohort"]) < cutoffs.min_cohort
         verdict, action = ("Too few patients to judge", "Review each patient") if small else VERDICTS[effective, ahead]
         out[s] = {
-            "state": s, "indicators": v, "score": round(score, 1), "score_rests_on": weight, "official_score": row["official_tb_score"],
-            "peer_group": group, "peer_median": round(peer_median, 1), "gates": gates, "effective": effective, "ahead_of_peers": ahead,
+            "state": s, "indicators": v, "score": round(score, 1), "score_rests_on": weight, "official_score": official,
+            "official_rank": 1 + sum(o > official for o in others), "group_size": len(others) + 1, "official_peer_median": round(median(others), 1),
+            "peer_group": group, "gates": gates, "effective": effective, "ahead_of_peers": ahead,
             "verdict": verdict, "action": action,
         }
     return out

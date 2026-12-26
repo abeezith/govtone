@@ -99,12 +99,61 @@ test('an approved change runs once and the page opens', () => withServer({
   assert.equal(r.answer, 'Done.');
 }));
 
-test('the approval card points out numbers and dates the user never gave', () => {
-  const { notFromUser } = require('../src/agent-tools.js');
-  const q = 'We expect 87% cured, and we review it on 30 June 2027.';
-  assert.deepEqual(notFromUser({ expected_value: 87, review_date: '2027-06-30', state: 'Kerala' }, q), []);
-  assert.deepEqual(notFromUser({ expected_value: 88.5, review_date: '2027-07-31' }, q), ['expected_value', 'review_date']);
+const QUESTION = 'Karnataka is my state. Refer anyone with a warning sign immediately. We expect 87% cured, and we review it on 30 June 2027.';
+const said = (args, q = QUESTION) => Object.fromEntries(require('../src/agent-tools.js').compare(args, q).map((r) => [r.key, r]));
+
+test('the approval card shows what the user said beside what the agent will save', () => {
+  const r = said({ state: 'Karnataka', expected_value: 87, review_date: '2027-06-30', indicator: 'treatment_success', decision: 'Refer anyone with a warning sign immediately.' });
+  assert.deepEqual(Object.values(r).filter((x) => x.warn || x.added.length), []);
+  assert.match(r.expected_value.said, /87% cured/);
+  assert.equal(r.review_date.said, '30 June 2027');
+  for (const d of ['June 30, 2027', '30/06/2027', '30th June 2027', '2027-06-30']) assert.equal(said({ review_date: '2027-06-30' }, `Review on ${d}.`).review_date.warn, '', d);
 });
+
+test('the approval card flags a wrong month, a borrowed number, another state and changed words', () => {
+  const r = said({ state: 'Kerala', expected_value: 88.5, review_date: '2027-07-30', decision: 'Do not refer anyone with a warning sign.' });
+  assert.match(r.state.warn, /did not name/);
+  assert.match(r.expected_value.warn, /never gave/);
+  assert.match(r.review_date.warn, /not a date you gave/);
+  assert.match(r.decision.warn, /You did not/);
+  assert.match(said({ expected_value: 30 }).expected_value.warn, /never gave/); // the 30 belongs to 30 June
+  const more = said({ decision: 'Refer anyone with a warning sign within 24 hours by ambulance.' }).decision;
+  assert.deepEqual(more.added, ['within', 'hours', 'ambulance', '24']);
+  const assessed = [{ type: 'tool', ok: true, name: 'assess_state', args: {}, result: { died: 6.7, peers: 3.8 } }];
+  const [fact, wrong] = ['Deaths are 6.7%, against 3.8% elsewhere.', 'Deaths are 9%, against 3.8% elsewhere.'].map((concern) => require('../src/agent-tools.js').compare({ concern }, QUESTION, assessed)[0]);
+  assert.ok(fact.note && !fact.warn && !wrong.note && wrong.added.includes('9'));
+});
+
+test('the approval card shows the decision behind an id, and what the challenge found', () => {
+  const { background } = require('../src/agent-tools.js');
+  const args = { state: 'Karnataka', indicator: 'treatment_success', expected_value: 87, review_date: '2027-06-30' };
+  const events = [
+    { type: 'tool', ok: true, name: 'list_decisions', args: {}, result: { decisions: [{ id: 'D1', state: 'Goa', decision: 'Train staff.' }] } },
+    { type: 'tool', ok: true, name: 'challenge_decision', args, result: { challenges: ['Too early.'] } }
+  ];
+  assert.equal(background('delete_decision', { decision_id: 'd1' }, events).about, 'D1: Goa. Train staff.');
+  assert.match(background('delete_decision', { decision_id: 'D7' }, events).about, /has not read/);
+  assert.deepEqual(background('log_decision', args, events).challenge, ['Too early.']);
+  assert.match(background('log_decision', { ...args, expected_value: 90 }, events).challenge[0], /did not test/);
+});
+
+test('code checks every figure in the answer against the tool results', () => {
+  const { checkNumbers } = require('../src/agent-tools.js');
+  const events = [
+    { type: 'tool', ok: true, name: 'assess', args: {}, result: { cured: 84.62, short: 8138, ranks: [19, 21], change: -2.9, review_date: '2027-06-30' } },
+    { type: 'tool', ok: true, name: 'challenge_decision', args: { expected_value: 88.5 }, result: { challenges: ['Low goal: at 88.5%'] } }
+  ];
+  assert.deepEqual(checkNumbers('1. 84.6% are cured (85% rounded), 8,138 short, 19th of 21, change -2.9. See D1 and 2 steps by 30 June 2027. We expect 87%.', QUESTION, events).missing, []);
+  assert.deepEqual(checkNumbers('95% are cured, 1921 more, and 88.5% is the goal.', QUESTION, events).missing, ['95', '1921', '88.5']);
+  const approved = [...events, { type: 'approval', name: 'log', approved: true }, { type: 'tool', ok: true, name: 'log', args: { expected_value: 88.5 }, result: { expected_value: 88.5 } }];
+  assert.deepEqual(checkNumbers('The goal is 88.5%.', QUESTION, approved).missing, []);
+});
+
+test('a figure the tools never returned is marked in the result and the log', () => withServer({ assess: [data({ cured: 84.6 })] }, async (s) => {
+  const r = await run(s, model([{ calls: [{ name: 'assess', args: { state: 'Kerala' } }] }, { text: 'Cured: 84.6%, soon 95%.' }]));
+  assert.deepEqual(r.numbers, { checked: 2, missing: ['95'] });
+  assert.match(Agent.toLog(r), /Number check \(by code, not the model\):\*\* 1 of 2 figures/);
+}));
 
 test('the tone check flags harsh instructions to officials and passes polite ones', () => {
   const { toneNotes } = require('../src/agent-tools.js');

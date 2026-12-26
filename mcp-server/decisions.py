@@ -40,7 +40,7 @@ def _check(book) -> None:
     """Raises ValueError, KeyError or TypeError when the file is JSON but not a decision log."""
     if not isinstance(book["next_id"], int):
         raise TypeError("next_id is not a whole number")
-    for d in book["decisions"]:
+    for d in [*book["decisions"], *book.get("deleted", [])]:
         if not all(isinstance(d[k], str) for k in WORDS) or d["status"] not in STATUSES or d["state"] not in insights.states() or d["indicator"] not in insights.LABELS:
             raise ValueError(f"{d['id']} has a wrong value")
         day(d["date"]), day(d["review_date"])
@@ -94,7 +94,7 @@ class DecisionLog:
 
     def _load(self) -> dict:
         if not self.path.exists():
-            return {"next_id": 1, "decisions": []}
+            return {"next_id": 1, "decisions": [], "deleted": []}
         try:
             book = json.loads(self.path.read_text(encoding="utf-8"))
             _check(book)
@@ -103,7 +103,8 @@ class DecisionLog:
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             where = f"line {e.lineno}" if isinstance(e, json.JSONDecodeError) else "it is not a decision log"
             raise DecisionError(f"The decision file {self.path.name} is damaged ({where}). Nothing was changed. Ask the user to fix or rename the file.") from e
-        for d in book["decisions"]:  # Decisions logged before 0.5.0 have no memo or challenges.
+        book.setdefault("deleted", [])  # 0.8.0 keeps deleted decisions, so they can come back
+        for d in [*book["decisions"], *book["deleted"]]:  # Decisions logged before 0.5.0 have no memo or challenges.
             d.setdefault("memo", None)
             d.setdefault("challenges", [])
             d.setdefault("review", None)
@@ -124,6 +125,8 @@ class DecisionLog:
         for d in book["decisions"]:
             if d["id"] == decision_id.strip().upper():
                 return d
+        if any(d["id"] == decision_id.strip().upper() for d in book["deleted"]):
+            raise DecisionError(f"{decision_id.strip().upper()} was deleted. You can't bring it back. Tell the user that they can, with the Restore button under Decisions on the review page.")
         known = ", ".join(d["id"] for d in book["decisions"]) or "none yet"
         raise DecisionError(f'There is no decision "{decision_id}". Ids in the log: {known}. Call list_decisions to see them.')
 
@@ -133,6 +136,12 @@ class DecisionLog:
             if d["memo"]:
                 d["memo"]["next"] = next_step(d["memo"], today or date.today())
         return found
+
+    @staticmethod
+    def _refuse_twin(book: dict, record: dict) -> None:
+        same = lambda d: (d["status"], d["state"], d["indicator"], d["decision"].lower().rstrip("."))
+        if record["status"] == "open" and (twin := next((d for d in book["decisions"] if same(d) == same(record)), None)):
+            raise DecisionError(f"This decision is already in the log as {twin['id']}. It was not added twice. Use review_decision to record its result.")
 
     def create(self, *, state: str, indicator: str, concern: str, likely_reason: str, decision: str, learn_from: str, owner_role: str,
                expected_value: float, review_date: str, today: date | None = None) -> dict:
@@ -163,9 +172,7 @@ class DecisionLog:
         }
         with self.lock:
             book = self._load()
-            for d in book["decisions"]:
-                if d["status"] == "open" and (d["state"], d["indicator"], d["decision"].lower().rstrip(".")) == (state, indicator, record["decision"].lower().rstrip(".")):
-                    raise DecisionError(f"This decision is already in the log as {d['id']}. It was not added twice. Use review_decision to record its result.")
+            self._refuse_twin(book, record)
             record = {"id": f"D{book['next_id']}", **record}
             book["next_id"] += 1
             book["decisions"].append(record)
@@ -253,5 +260,23 @@ class DecisionLog:
             book = self._load()
             d = self._find(book, decision_id)
             book["decisions"].remove(d)
+            book["deleted"].append({**d, "deleted_on": str(date.today())})
+            self._save(book)
+        return d
+
+    def deleted(self, state: str) -> list[dict]:
+        return [d for d in self._load()["deleted"] if d["state"] == state]
+
+    def restore(self, decision_id: str) -> dict:
+        """Only the page calls this, so only a person can bring a decision back."""
+        with self.lock:
+            book = self._load()
+            d = next((d for d in book["deleted"] if d["id"] == decision_id), None)
+            if not d:
+                raise DecisionError(f'There is no deleted decision "{decision_id}".')
+            self._refuse_twin(book, d)
+            book["deleted"].remove(d)
+            d.pop("deleted_on", None)
+            book["decisions"] = sorted([*book["decisions"], d], key=lambda d: int(d["id"].lstrip("D")) if d["id"].lstrip("D").isdigit() else 0)
             self._save(book)
         return d

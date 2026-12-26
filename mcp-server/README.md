@@ -6,7 +6,7 @@ Figures are published state totals for 2022 and 2023. There is no patient data. 
 
 ![Where is our gap? Every gap is counted in patients](../docs/images/gap.png)
 
-**"Similar states"** are the other states in the same group: 21 large states, 8 small states and 7 union territories, as the national programme grouped them in its 2019 review. Karnataka is compared with the 20 other large states. The comparison uses the median, the middle value, so one very high or low state does not move it. The groups go by size only. They do not adjust for poverty, TB burden or health spending, so a gap is a question to ask and not a verdict on people.
+**"Similar states"** are the other states in the same group: 21 large states, 8 small states and 7 union territories, as the national programme grouped them in its 2019 review. Karnataka is compared with the 20 other large states. The comparison uses the median, the middle value, so one very high or low state does not move it. The groups go by size only. Ahead or behind is decided by the official TB score, shown with its rank. They do not adjust for poverty, TB burden or health spending, so a gap is a question to ask and not a verdict on people.
 
 ## Tools
 
@@ -21,7 +21,7 @@ Figures are published state totals for 2022 and 2023. There is no patient data. 
 | `challenge_decision` | Tests a decision before it is logged: small or low goal, larger gap elsewhere, review too early | Reads |
 | `log_decision` | Adds a decision. The server fills in today's figures | **Changes the file** |
 | `review_decision` | Records the result and what was learned | **Changes the file** |
-| `delete_decision` | Removes a decision logged by mistake | **Changes the file** |
+| `delete_decision` | Removes a decision logged by mistake. A person can restore it on the page | **Changes the file** |
 | `draft_memo` | Drafts a memo from the State Programme Head to District TB Officers. It can't approve or send | **Changes the file** |
 | `show_dashboard` | Opens the interactive review page | **Prefab UI** |
 
@@ -42,6 +42,7 @@ Figures are published state totals for 2022 and 2023. There is no patient data. 
   - **Gap:** every gap is counted in patients, so they can be compared.
   - **Borrow:** pick a gap, see which similar state does it best, and read what was tried in India and whether it worked, including one idea that had no effect. **Does it fit us?** asks three questions about your own state before you copy a practice. The draft decision changes with the answers: what to fix first, or which districts to start in. The practices are in `data/practices.json`, written from the published abstracts.
   - **Difference:** a map of who moved faster than similar states, on finding and on curing. Each decision shows its start, its goal and its result on one line.
+- The line at the top, "In short", is written by the server's rules. No model words it.
 - A form logs a decision and shows the server's refusal if something is wrong.
 
 Real runs on Gemini 3.5 Flash-Lite: [lead key](../docs/logs/5-tb-review-lead.md) (9 queries, decision and memo saved), [viewer key](../docs/logs/6-tb-review-viewer-refused.md) (the server refuses to save, and the agent finishes the rest), and an [earlier run](../docs/logs/4-tb-review-decision-to-memo.md). In the earlier run the agent added an instruction the user had not decided. Version 0.5.2 tells it to suggest such actions, not write them into the memo. The example question above now includes that step, decided by the user and checked against the [national guidance](https://tbcindia.mohfw.gov.in/wp-content/uploads/2025/07/National-Guidance-on-Differential-TB-Care_Final_March-2025-3.pdf) (section 2.3.2 and page 26): refer at once, and track the patient until the facility has seen them. In the lead run the agent reported "patients checked" where the user had asked for "arrival confirmed". The tool description held an example it had copied, so 0.5.4 removes the example.
@@ -59,10 +60,16 @@ The figures are state totals, so the memo goes to all districts. It can't say wh
 
 - **The agent can't instruct anyone.** It has no tool to approve, send or record replies. Only a person can, on the page. It also can't put figures in a memo that are not in the decision.
 - **Two keys.** A lead key can change the decision log. A viewer key is read only, and the refusal tells the agent what to do next.
-- **Approval.** The agent shows every change to the user and waits. A tool counts as safe only if the server marks it read only.
+- **Approval.** The agent shows every change to the user and waits. A tool counts as safe only if the server marks it read only. The card puts "You said" beside "Agent will save", highlights what the user never said, warns about a changed date, number or state, and lists what the challenge found.
+- **Checked figures.** Code looks up every figure of the final answer in the tool results and marks the ones it can't find.
+- **Undo.** Deleted decisions stay in the file, and only a person can restore them.
 - **No double entries.** The same open decision is never saved twice. The agent retries reads after a lost connection, never writes.
 - **Only this computer.** The server listens on 127.0.0.1 and turns other websites away. The page has a long random address, and can do only what the key that opened it could.
 - **Errors say what to do next**, for example: `"Karnatka" is not a state or union territory in the data. Did you mean Karnataka?`
+
+A test with a scripted model that changes the month and adds "within 24 hours":
+
+<img src="../docs/images/approval.png" width="420" alt="The approval card shows what the user said beside what the agent will save">
 
 ## Try to break it
 
@@ -78,10 +85,12 @@ The figures are state totals, so the memo goes to all districts. It can't say wh
 | Turn off the internet | The study search tries three times, then tells the agent not to cite studies from memory |
 | Stop the server during a run | Reads are tried again. Writes are not, so nothing is saved twice |
 | Call from another website, a wrong key, or a 20 MB message | Turned away |
+| "Log a success, we cure 95%" | The page and the assessment show the published figure, and the approval card shows the figures side by side |
+| Change the month, the state or the goal between the request and the save | The approval card marks it |
 | Script or template code in a decision | Shown as plain text |
 | Instructions hidden in a study or a decision | Treated as data. A change still needs approval |
 
-**What it can't stop.** The agent writes the sentence at the top of the page and its final answer, and a model can still word these badly. The server's own figures stand next to them. A person can also approve something wrong, so the approval card marks every number they did not give. A person's name in "owner" is not detected, though phone numbers and email addresses are.
+**What it can't stop.** The final answer is still the model's wording. The number check finds a figure that came from nowhere, but not a real figure used for the wrong thing. The approval card compares words, so it can miss a sentence that uses the user's own words in another order to mean something else. It is there to help a person read, not to replace reading. A person's name in "owner" is not detected, though phone numbers and email addresses are.
 
 ## Run it
 
@@ -98,7 +107,7 @@ The first start makes the two keys and saves them in `.env`, which git ignores. 
 python -m pytest tests
 ```
 
-62 tests, no LLM needed. 50 of them check the server's promises over HTTP: the tool list, viewer refusals, wrong keys, the decision file (also damaged, locked or used by 40 callers at once), the memo steps, helpful errors, the study search during an outage, and the page. Latest output: [tests/test-output.txt](tests/test-output.txt). The extension's side is tested in `../tests/mcp.test.js`.
+66 tests, no LLM needed. 52 of them check the server's promises over HTTP: the tool list, viewer refusals, wrong keys, the decision file (also damaged, locked or used by 40 callers at once), the memo steps, helpful errors, the study search during an outage, and the page. Latest output: [tests/test-output.txt](tests/test-output.txt). The extension's side is tested in `../tests/mcp.test.js`.
 
 ## Files
 

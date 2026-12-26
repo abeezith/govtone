@@ -96,6 +96,13 @@ def peer_median(state: str, indicator: str) -> float | None:
     return _r(median(known)) if known else None
 
 
+NEVER_BY_STATE = {"plhiv_tpt", "budget_spent"}  # the report prints these for no state
+
+
+def ordinal(n: int) -> str:
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
 def state_report(state: str, cutoffs: CutOffs = CutOffs()) -> dict:
     """The verdict, what it rests on, and how many patients stand between the state and the cut-offs."""
     a, row = assess(data(), cutoffs)[state], data()[state]
@@ -112,19 +119,40 @@ def state_report(state: str, cutoffs: CutOffs = CutOffs()) -> dict:
     notes = []
     missing = [r["name"] for r in rows if r["value"] is None]
     if missing:
-        notes.append(f"Not published for {state}: {', '.join(missing)}. The score uses the remaining {a['score_rests_on']} of 100 points, and peers are scored on the same ones.")
-    if abs(a["score"] - a["peer_median"]) < 2:
-        notes.append("The score is within 2 points of the peer median, so read 'ahead' or 'behind' as 'about level'.")
-    if abs(a["score"] - a["official_score"]) > 5:
-        notes.append(f"The published TB score is {a['official_score']}, more than 5 points away from ours, partly because ours leaves out what is not published by state.")
-    return {
+        notes.append(f"Not published for {state}: {', '.join(missing)}. Our own score uses the remaining {a['score_rests_on']} of 100 points.")
+    if abs(a["official_score"] - a["official_peer_median"]) < 1:
+        notes.append("The official score is within 1 point of similar states, so 'ahead' or 'behind' rests on a small difference.")
+    rank = f"{ordinal(a['official_rank'])} of {a['group_size']} {a['peer_group'].lower()}"
+    line = f"Official TB score {a['official_score']}: {rank}, where the median of the others is {a['official_peer_median']}."
+    gap = round(a["score"] - a["official_score"], 1)
+    why = ""
+    if abs(gap) > 5:
+        why = f"Our own score is {a['score']}, {abs(gap)} points {'higher' if gap > 0 else 'lower'}, because it uses only the figures printed for each state."
+        unprinted = [k for k, v in a["indicators"].items() if v is None and k not in NEVER_BY_STATE]
+        if gap > 0 and unprinted:
+            zero = round(a["score"] * a["score_rests_on"] / (a["score_rests_on"] + sum(WEIGHTS[k] for k in unprinted)), 1)
+            why += f" {' and '.join(SHORT[k] for k in unprinted)} is not printed for {state}. Counted as zero, our score would be {zero}, so this may explain the difference. Please check that figure in the state's own records."
+    report = {
         "state": state, "year": YEAR, "verdict": a["verdict"], "action": a["action"], "effective": a["effective"], "ahead_of_peers": a["ahead_of_peers"],
         "finding": {"value": value(state, "notification"), "cut_off": cutoffs.notification, "pass": a["gates"]["finding"], "more_patients_needed": more_found},
         "curing": {"value": value(state, "treatment_success"), "cut_off": cutoffs.treatment_success, "pass": a["gates"]["curing"], "more_patients_needed": more_cured},
-        "score": a["score"], "peer_median_score": a["peer_median"], "official_score": a["official_score"], "peer_group": a["peer_group"],
+        "official_score": {"value": a["official_score"], "rank": a["official_rank"], "out_of": a["group_size"], "peer_median": a["official_peer_median"], "line": line, "why_ours_differs": why or None},
+        "our_score": a["score"], "peer_group": a["peer_group"],
         "indicators": rows, "strongest": [r["indicator"] for r in known[::-1] if r["gap_to_peers"] > 0][:2], "weakest": [r["indicator"] for r in known if r["gap_to_peers"] < 0][:2],
         "notes": notes, "source": SOURCE,
     }
+    return {"top_line": top_line(report), **report}
+
+
+def top_line(report: dict) -> str:
+    """The first thing the programme head reads. Written by these rules, so no model can word it differently."""
+    f, c, missed = report["finding"], report["curing"], [n for n in ("finding", "curing") if not report[n]["pass"]]
+    if report["verdict"] == "Too few patients to judge":
+        return f"{report['state']} has too few patients for a percentage to mean much. Review each patient instead."
+    gates = "misses both cut-offs" if len(missed) == 2 else f"passes on {'curing' if missed == ['finding'] else 'finding'} but misses on {missed[0]}" if missed else "passes both cut-offs"
+    line = f"{report['state']} {gates}: {f['value']}% of the target found (cut-off {f['cut_off']:g}%) and {c['value']}% cured (cut-off {c['cut_off']:g}%). {report['official_score']['line']}"
+    gaps = [g for g in gaps_in_patients(report["state"]) if g["patients"]]
+    return line + (f" Largest gap: {gaps[0]['patients']:,} {gaps[0]['words']}." if gaps else " No gap against similar states.")
 
 
 def where_the_gap_is(state: str) -> dict:
