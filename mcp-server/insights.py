@@ -231,7 +231,7 @@ def states_to_learn_from(state: str, indicator: str, count: int = 3) -> dict:
         start = value(state, indicator, YEAR_BEFORE)
         moved = [c for p in peers(state) if abs(value(p, indicator, YEAR_BEFORE) - start) <= 4 and "caution" not in (c := change(p, indicator)) and c["change"] > change(state, indicator)["change"]]
         out["started_near_and_improved"] = sorted(moved, key=lambda c: -c["change"])[:count]
-    out["practices_to_borrow"] = [{k: p[k] for k in ("gap", "place", "what", "finding", "limit", "result", "id")} for g in gaps_in_patients(state) if g["indicator"] == indicator for p in practices() if p["gap"] == g["gap"]]
+    out["practices_to_borrow"] = [{k: p[k] for k in ("gap", "place", "what", "finding", "limit", "result", "id")} | {"check_first": [c["ask"] for c in p["check_first"]]} for g in gaps_in_patients(state) if g["indicator"] == indicator for p in practices() if p["gap"] == g["gap"]]
     if not group:
         out["note"] = f"{state} already leads its peer group on this indicator."
     return out

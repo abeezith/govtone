@@ -28,6 +28,7 @@ PART_NAMES = {
 NAMES = {"Dadra and Nagar Haveli and Daman and Diu": "Dadra, Daman and Diu", "Andaman and Nicobar Islands": "Andaman and Nicobar"}
 
 
+FIT = (1, 2, 3)  # the three local questions each practice asks
 RESULTS = {"helped": "success", "helped a little": "success", "can be done": "secondary", "mixed": "warning", "warning": "warning", "no effect": "destructive"}
 
 
@@ -47,7 +48,7 @@ def _simple(state: str, report: dict) -> dict:
             "key": g["gap"], "name": g["name"], "strip": best_strip(state, g["value"], g["peer_median"], best, lower) if best else "",
             "size": f"{g['patients']:,} patients a year" if g["patients"] else "No gap",
             "practices": [{
-                **p, "own": p["place"] == state, "drawing": pair_bars(p["bars"]), "variant": RESULTS[p["result"]], "indicator": g["indicator"],
+                **p, **{f"{k}_{i}": c[k] for i, c in enumerate(p["check_first"], 1) for k in c}, "own": p["place"] == state, "drawing": pair_bars(p["bars"]), "variant": RESULTS[p["result"]], "indicator": g["indicator"],
                 "learn_from": p["place"] if p["place"] in insights.states() and p["place"] != state else best[0]["state"] if best else "",
                 "concern": f"{g['name']}: {g['value']:g}%, against {g['peer_median']:g}% in similar states.",
             } for p in insights.practices() if p["gap"] == g["gap"]],
@@ -349,9 +350,41 @@ def _simple_borrow(can_write: bool) -> None:
                         Button("Read the study", variant="outline", size="sm", on_click=OpenLink("{{ $item.url }}"))
                         if can_write:
                             with If("$item.decision"):
-                                Button("Use in a decision", size="sm", on_click=[
-                                    SetState("problem", ""), *[SetState(f"f_{field}", f"{{{{ $item.{field} }}}}") for field in ("indicator", "learn_from", "concern", "decision")], SetState("form_open", True)])
+                                Button("Does it fit us?", size="sm", on_click=[
+                                    SetState("problem", ""), *[SetState(f"fit_{i}", "") for i in FIT], SetState("fit", "{{ $item }}"), SetState("fit_open", True)])
         Muted("Practices come from published abstracts. The best state on a figure is not always the one that published how it did it, so call them and ask.")
+
+
+def _fit_check() -> None:
+    """One size does not fit all: the person says what is true locally, and the draft decision changes with it."""
+    count = lambda answer: " + ".join(f"(fit_{i} == '{answer}' ? 1 : 0)" for i in FIT)
+    answered = " && ".join(f"fit_{i}" for i in FIT)
+    # "In some districts" limits where to start. "No or not sure" adds what to do first.
+    draft = "fit.decision" + "".join(f" + (fit_{i} == 'some' ? ' Start only in districts where ' + fit.where_{i} + '.' : fit_{i} == 'no' ? ' ' + fit.change_{i} : '')" for i in FIT) + f" + (({count('yes')}) == 3 ? ' Start with a few districts, and widen it if it works.' : '')"
+    with Dialog(name="fit_open", title="Does it fit our situation?", description="What worked in one place may not work in another. Answer for your state.", css_class="max-w-2xl max-h-[90vh] overflow-y-auto"):
+        Div(css_class="hidden")
+        with Column(gap=4):
+            with Column(gap=1):
+                Muted("Tried in {{ fit.place }}")
+                Text("{{ fit.what }}", css_class="font-medium")
+            for i in FIT:
+                with Column(gap=2):
+                    Text(f"{i}. {{{{ fit.ask_{i} }}}}")
+                    with Row(gap=2):
+                        for answer, words in (("yes", "Yes"), ("some", "In some districts"), ("no", "No or not sure")):
+                            with If(f"fit_{i} == '{answer}'"):
+                                Button(words, size="sm")
+                            with Else():
+                                Button(words, size="sm", variant="outline", on_click=SetState(f"fit_{i}", answer))
+            with If(answered):
+                with Alert():
+                    AlertTitle(f"{{{{ ({count('no')}) > 0 ? 'Adapt it first' : ({count('some')}) > 0 ? 'Start where it fits' : 'It looks like a fit. Test it in a few districts first' }}}}")
+                    AlertDescription(f"{{{{ {draft} }}}}")
+                Button("Use this in a decision", on_click=[
+                    *[SetState(f"f_{field}", f"{{{{ fit.{field} }}}}") for field in ("indicator", "learn_from", "concern")], SetState("f_decision", f"{{{{ {draft} }}}}"), SetState("fit_open", False), SetState("form_open", True)])
+            with Else():
+                Muted("Answer all three to see what to change.")
+            Muted("The questions are a starting point. They do not come from the study. Your district officers know the answers best.")
 
 
 def _simple_change() -> None:
@@ -365,7 +398,7 @@ def _simple_change() -> None:
 
 def build(session_id: str, session: dict, decisions: list[dict], origin: str) -> PrefabApp:
     state, cutoffs, base = session["state"], CutOffs(), f"/dashboard/{session_id}"
-    start = {"state": state, "cut_finding": cutoffs.notification, "cut_curing": cutoffs.treatment_success, "problem": "", "tab": "well", "simple_gap": True, "simple_borrow": True, "simple_change": True, "borrow_pick": "", "form_open": False, "memo_open": False, "replies_open": False, "memo_id": "", "memo_challenges": [], "origin": origin, "d": page_data(state, cutoffs, decisions)}
+    start = {"state": state, "cut_finding": cutoffs.notification, "cut_curing": cutoffs.treatment_success, "problem": "", "tab": "well", "simple_gap": True, "simple_borrow": True, "simple_change": True, "borrow_pick": "", "form_open": False, "fit_open": False, "fit": {}, **{f"fit_{i}": "" for i in FIT}, "memo_open": False, "replies_open": False, "memo_id": "", "memo_challenges": [], "origin": origin, "d": page_data(state, cutoffs, decisions)}
     refresh = Fetch.get(
         f"{base}/data", params={"state": "{{ state }}", "finding": "{{ cut_finding }}", "curing": "{{ cut_curing }}"},
         on_success=[SetState("d", RESULT), SetState("borrow_pick", "")], on_error=ShowToast("The page could not refresh. Ask the agent to open it again.", variant="error"),
@@ -471,6 +504,7 @@ def build(session_id: str, session: dict, decisions: list[dict], origin: str) ->
                 _log(f"{base}/memo", session["can_write"])
         # Kept outside the tabs, so a button in any tab can open them.
         if session["can_write"]:
+            _fit_check()
             _decision_form(f"{base}/decisions")
             _memo_dialog(f"{base}/memo")
     return app

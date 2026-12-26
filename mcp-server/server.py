@@ -94,7 +94,7 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
 
     @mcp.tool(annotations=READ)
     def states_to_learn_from(state: State, indicator: AnyIndicator) -> dict:
-        """What can this state borrow, and from whom? Returns peers that lead now and, for finding and curing, peers that started near this state and then improved more. The second group is often easier to copy. practices_to_borrow says what was tried in India and whether it worked. Recommend a practice that fits the gap, with its limit, and warn about one that had no effect."""
+        """What can this state borrow, and from whom? Returns peers that lead now and, for finding and curing, peers that started near this state and then improved more. The second group is often easier to copy. practices_to_borrow says what was tried in India and whether it worked. No practice fits everywhere: check_first lists what must be true locally. Offer a practice as something to test, with its limit and what to check first, and warn about one that had no effect."""
         try:
             return insights.states_to_learn_from(insights.find_state(state), indicator)
         except insights.Unknown as e:

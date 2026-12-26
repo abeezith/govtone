@@ -278,6 +278,14 @@ def test_every_practice_has_a_source_a_limit_and_a_gap_it_answers(lead):
     assert lead.call("show_dashboard", state="Karnataka", headline="Look here.", study_ids=[borrow[0]["id"]])[0] is False
 
 
+def test_every_practice_that_can_be_copied_asks_about_the_local_situation_first(lead):
+    for p in insights.practices():
+        assert len(p["check_first"]) == (len(dashboard.FIT) if p["decision"] else 0), p["place"]
+        assert all(c["ask"].endswith("?") and c["change"].endswith(".") and c["where"] for c in p["check_first"])
+    borrow = lead.call("states_to_learn_from", state="Karnataka", indicator="treatment_success")[1]["practices_to_borrow"]
+    assert "Is a hospital bed within reach for very ill patients?" in borrow[0]["check_first"]
+
+
 def test_the_page_can_do_only_what_its_opener_could(lead, viewer, http, log):
     assert http.post(f"{open_page(viewer)}/decisions", json=DECISION).status_code == 403
     assert not log.path.exists()
