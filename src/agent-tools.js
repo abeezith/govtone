@@ -122,16 +122,26 @@
     }
   };
 
+  /** Numbers and dates the user never wrote. The approval card points them out, so an invented figure can't slip past. */
+  function notFromUser(args, question) {
+    const said = (question.match(/\d+(?:\.\d+)?/g) || []).map(Number);
+    return Object.entries(args).filter(([, v]) => {
+      if (typeof v === 'number') return !said.includes(v);
+      const date = /^(\d{4})-(\d\d)-(\d\d)$/.exec(v);
+      return !!date && !(question.includes(v) || (said.includes(+date[1]) && said.includes(+date[3])));
+    }).map(([k]) => k);
+  }
+
   /**
    * Runs one tool call on a connected MCP server. A tool that changes data runs only after the user approves it.
-   * ctx: { confirmChange(tool, args) -> true when the user agreed, onApproval(name, approved), signal }
+   * ctx: { question, confirmChange(tool, args, names of values the user never gave) -> true when the user agreed, onApproval(name, approved), signal }
    */
   async function runRemote(server, name, args, ctx) {
     const tool = server.tools.find((t) => t.name === name);
     const errors = Schema.checkAgainst(args, tool.input_schema);
     if (errors.length) return { ok: false, result: { error: `The input does not match the schema for ${name}: ${errors.join('; ')}. Fix this and call the tool again.` } };
     if (!tool.readOnly) {
-      const approved = await ctx.confirmChange(tool, args);
+      const approved = await ctx.confirmChange(tool, args, notFromUser(args, ctx.question || ''));
       ctx.onApproval(name, approved);
       if (!approved) return { ok: false, result: { error: 'The user declined this change. Nothing was changed. Do not try it again; carry on without it or ask what they want instead.' } };
     }
@@ -154,7 +164,7 @@
     }
   }
 
-  const api = { TOOLS, run, runRemote };
+  const api = { TOOLS, run, runRemote, notFromUser };
   if (isNode) module.exports = api;
   else root.GovToneAgentTools = api;
 })(typeof self !== 'undefined' ? self : this);

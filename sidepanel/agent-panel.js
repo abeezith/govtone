@@ -122,9 +122,9 @@ async function confirmReminder(r, signal) {
   if (ok) await GovToneReminders.add(r);
   return ok;
 }
-function confirmChange(tool, args, signal) {
+function confirmChange(tool, args, notMine, signal) {
   const details = el('dl');
-  for (const [k, v] of Object.entries(args)) details.append(el('dt', k.replace(/_/g, ' ')), el('dd', String(v)));
+  for (const [k, v] of Object.entries(args)) details.append(el('dt', k.replace(/_/g, ' ')), el('dd', `${v}${notMine.includes(k) ? '  ⚠ Not in your request. The agent chose this.' : ''}`, notMine.includes(k) ? 'warn' : undefined));
   return askUser({ text: `The agent wants to change your decision log: ${tool.title}`, details, yesLabel: 'Approve', noLabel: 'Decline', status: 'Waiting for your approval.' }, signal);
 }
 
@@ -144,7 +144,7 @@ $('ag-run').addEventListener('click', async () => {
       question, actionsText: $('ag-items').value, holidaysText: $('ag-holidays').value,
       settings: await GovToneSettings.load(), signal: stopper.signal,
       confirmReminder: (r) => confirmReminder(r, stopper.signal),
-      server, confirmChange: (tool, args) => confirmChange(tool, args, stopper.signal),
+      server, confirmChange: (tool, args, notMine) => confirmChange(tool, args, notMine, stopper.signal),
       openPage: (url) => chrome.tabs.create({ url }),
       onStatus: (m) => { $('ag-status').textContent = m; },
       onEvent: (e) => { events.push(e); $('ag-chain-box').hidden = false; showEvent(e); }

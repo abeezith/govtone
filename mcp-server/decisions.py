@@ -71,7 +71,7 @@ class DecisionLog:
         if learn_from == state:
             raise DecisionError(f"learn_from is {state} itself. Pick another state; states_to_learn_from lists good ones.")
         if now is not None and expected_value <= now:
-            raise DecisionError(f"expected_value is {expected_value}, but {state} is already at {now}. Send a higher number, or ask the programme head what they expect.")
+            raise DecisionError(f"expected_value is {expected_value}, but {state} is already at {now}. Nothing was saved. Only the programme head can set this number: do not choose one yourself and do not log the decision now. Tell them, and ask what they expect.")
         if not 0 < expected_value <= 150:
             raise DecisionError(f"expected_value is {expected_value}. Send a percentage between 0 and 150.")
         try:

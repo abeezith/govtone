@@ -29,6 +29,8 @@ The newest entry goes at the top.
 
 The first run on real Gemini 3.5 Flash-Lite (26 Dec) used five tools in four queries and got every figure right. It also showed three weak spots. It never mentioned deaths, the largest curing gap. It settled for one loosely related study. It added words of its own to my reason. The fix was mostly in the tools, not the prompt: the assessment now names the gap in a sentence, a thin search says to look again, and the field descriptions ask for my words only (0.4.1).
 
+A later run, for Madhya Pradesh, showed a worse one. I expected 87% cured, but the state was already at 87.3%, so the server refused. Its error said "send a higher number", and the agent made one up: 88.5. I approved it, and the final answer never mentioned the change. The error now says only the programme head can set the number, and the approval card marks any number or date I did not give (0.4.2). A helpful error must also say what the agent may **not** decide.
+
 What the data said about Karnataka in 2023: finding 81.9% (8,138 patients short of the cut-off) and curing 84.6% (only 339 short). Deaths, 6.7% against 3.8% for similar states, explain more of the curing gap than patients who stop treatment.
 
 **Reflection.** _To be written by me after the first real run._

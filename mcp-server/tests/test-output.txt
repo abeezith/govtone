@@ -13,7 +13,7 @@ tests/test_contract.py::test_a_decision_can_be_created_read_updated_and_deleted 
 tests/test_contract.py::test_sending_the_same_decision_twice_adds_it_once PASSED [ 17%]
 tests/test_contract.py::test_a_wrong_decision_is_refused_with_a_way_forward[change0-Did you mean Karnataka] PASSED [ 20%]
 tests/test_contract.py::test_a_wrong_decision_is_refused_with_a_way_forward[change1-Pick another state] PASSED [ 23%]
-tests/test_contract.py::test_a_wrong_decision_is_refused_with_a_way_forward[change2-already at 84.6] PASSED [ 26%]
+tests/test_contract.py::test_a_wrong_decision_is_refused_with_a_way_forward[change2-already at 84.6. Nothing was saved. Only the programme head can set this number] PASSED [ 26%]
 tests/test_contract.py::test_a_wrong_decision_is_refused_with_a_way_forward[change3-YYYY-MM-DD] PASSED [ 29%]
 tests/test_contract.py::test_a_wrong_decision_is_refused_with_a_way_forward[change4-Pick a later date] PASSED [ 32%]
 tests/test_contract.py::test_a_wrong_decision_is_refused_with_a_way_forward[change5-use a role] PASSED [ 35%]
@@ -40,4 +40,4 @@ tests/test_scoring.py::test_block_score_leaves_out_unfair_indicators PASSED [ 94
 tests/test_scoring.py::test_wrong_level_says_what_to_do PASSED           [ 97%]
 tests/test_scoring.py::test_panchayat_criteria PASSED                    [100%]
 
-============================== 34 passed in 4.82s ==============================
+============================== 34 passed in 2.62s ==============================

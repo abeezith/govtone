@@ -98,3 +98,10 @@ test('an approved change runs once and the page opens', () => withServer({
   assert.deepEqual(opened, ['http://127.0.0.1:8000/dashboard/a']);
   assert.equal(r.answer, 'Done.');
 }));
+
+test('the approval card points out numbers and dates the user never gave', () => {
+  const { notFromUser } = require('../src/agent-tools.js');
+  const q = 'We expect 87% cured, and we review it on 30 June 2027.';
+  assert.deepEqual(notFromUser({ expected_value: 87, review_date: '2027-06-30', state: 'Kerala' }, q), []);
+  assert.deepEqual(notFromUser({ expected_value: 88.5, review_date: '2027-07-31' }, q), ['expected_value', 'review_date']);
+});

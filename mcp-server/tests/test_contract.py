@@ -111,7 +111,7 @@ def test_sending_the_same_decision_twice_adds_it_once(lead):
 @pytest.mark.parametrize("change, hint", [
     ({"state": "Karnatka"}, "Did you mean Karnataka"),
     ({"learn_from": "Karnataka"}, "Pick another state"),
-    ({"expected_value": 80}, "already at 84.6"),
+    ({"expected_value": 80}, "already at 84.6. Nothing was saved. Only the programme head can set this number"),
     ({"review_date": "30 June"}, "YYYY-MM-DD"),
     ({"review_date": "2020-01-01"}, "Pick a later date"),
     ({"owner_role": "someone@example.com"}, "use a role"),
