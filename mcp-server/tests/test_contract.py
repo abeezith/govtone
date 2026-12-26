@@ -2,6 +2,7 @@
 import asyncio
 import json
 import sys
+from datetime import date
 from pathlib import Path
 
 import httpx2
@@ -10,7 +11,7 @@ from starlette.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import studies
-from decisions import DecisionLog
+from decisions import DecisionError, DecisionLog
 from server import HTTP, create_server
 
 LEAD, VIEWER = "test-lead-key", "test-viewer-key"
@@ -130,9 +131,32 @@ def test_the_agent_can_draft_a_memo_but_only_a_person_can_approve_and_send_it(le
     refused, message, _ = lead.call("draft_memo", decision_id="D1", **MEMO)
     assert refused and "already approved" in message
     step("sent")
-    assert "can't be more than" in step("replies", asked=5, confirmed=9, sign_value=50)["error"]
-    assert step("replies", asked=31, confirmed=24, sign_value=62)["decisions"][0]["memo"]["replies"]["confirmed"] == 24
+    assert "can't be more than" in step("replies", asked=5, replied=5, confirmed=9, sign_value=50)["error"]
+    assert step("replies", asked=31, replied=28, confirmed=24, sign_value=62)["decisions"][0]["memo"]["replies"]["confirmed"] == 24
     assert http.post(f"{open_page(viewer)}/memo", json={"id": "D1", "step": "approve", **edited}).status_code == 403
+
+
+def test_silent_districts_are_reminded_once_and_then_called(log):
+    day = lambda d: date(2027, 3, d)
+    log.create(**{**DECISION, "review_date": "2027-06-30"}, today=date(2027, 1, 1))
+    memo = {**MEMO, "report_by": "2027-02-28"}
+    log.draft_memo("D1", **memo, today=date(2027, 1, 1))
+    log.memo_step("D1", "approve", **memo, today=date(2027, 1, 2))
+    log.memo_step("D1", "sent", today=date(2027, 1, 2))
+    step = lambda d: log.list(today=day(d))[0]["memo"]["next"]
+    replies = lambda replied, started, d: log.memo_step("D1", "replies", asked=31, replied=replied, confirmed=started, sign_value=50, today=day(d))
+    assert log.list(today=date(2027, 2, 1))[0]["memo"]["next"]["action"] == "wait" and step(1)["action"] == "record"
+    replies(10, 8, 1)
+    assert step(1) == {"action": "remind", "say": "Remind the 21 districts that have not replied."}
+    with pytest.raises(DecisionError, match="Not yet. The next step is: Remind"):
+        log.memo_step("D1", "called", today=day(1))
+    log.memo_step("D1", "reminded", today=day(1))
+    assert step(5)["action"] == "wait" and step(8)["action"] == "call"
+    log.memo_step("D1", "called", today=day(8))
+    replies(31, 29, 9)
+    assert step(9)["action"] == "unblock"
+    replies(31, 31, 10)
+    assert step(10)["action"] == "review"
 
 
 @pytest.mark.parametrize("change, hint", [

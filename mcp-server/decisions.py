@@ -16,6 +16,7 @@ from scoring import CutOffs, assess
 
 STATUSES = ("open", "worked", "partly worked", "did not work", "stopped")
 CLOSED = STATUSES[1:]
+CALL_AFTER = timedelta(days=7)  # how long districts get to answer the reminder
 PERSONAL = re.compile(r"\S+@\S+|(?:\d[\s-]?){10,}")
 
 
@@ -34,6 +35,29 @@ def _text(name: str, value: str, most: int = 400) -> str:
     return value
 
 
+def next_step(memo: dict, today: date) -> dict:
+    """The programme head's own rule for districts that stay silent: remind once, then call."""
+    if memo["status"] != "sent":
+        return {"action": "approve" if memo["status"] == "draft" else "send", "say": "Edit and approve the memo." if memo["status"] == "draft" else "Send the memo, then mark it as sent."}
+    due, r = date.fromisoformat(memo["report_by"]), memo.get("replies")
+    if today <= due:
+        return {"action": "wait", "say": f"Wait for replies until {due}."}
+    if not r:
+        return {"action": "record", "say": "The report date has passed. Record the replies to see who is silent."}
+    silent = r["asked"] - r["replied"]
+    if silent and not memo.get("reminded"):
+        return {"action": "remind", "say": f"Remind the {silent} districts that have not replied."}
+    if silent and today < (call_on := date.fromisoformat(memo["reminded"]) + CALL_AFTER):
+        return {"action": "wait", "say": f"Reminder sent on {memo['reminded']}. If they are still silent on {call_on}, call them."}
+    if silent and not memo.get("called"):
+        return {"action": "call", "say": f"Call the {silent} districts that are still silent, and ask what stands in the way."}
+    if r["replied"] > r["confirmed"]:
+        return {"action": "unblock", "say": f"{r['replied'] - r['confirmed']} districts replied but have not started. Read what stands in their way before you repeat the instruction."}
+    if silent:
+        return {"action": "record", "say": f"You called the districts on {memo['called']}. Record what they said."}
+    return {"action": "review", "say": "Every district replied and started. Check the result on the review date."}
+
+
 class DecisionLog:
     def __init__(self, path: Path):
         self.path = path
@@ -49,6 +73,8 @@ class DecisionLog:
         for d in book["decisions"]:  # Decisions logged before 0.5.0 have no memo or challenges.
             d.setdefault("memo", None)
             d.setdefault("challenges", [])
+            if d["memo"] and d["memo"].get("replies"):  # 0.5.0 did not count replies apart from starts.
+                d["memo"]["replies"].setdefault("replied", d["memo"]["replies"]["confirmed"])
         return book
 
     def _save(self, book: dict) -> None:
@@ -64,8 +90,12 @@ class DecisionLog:
         known = ", ".join(d["id"] for d in book["decisions"]) or "none yet"
         raise DecisionError(f'There is no decision "{decision_id}". Ids in the log: {known}. Call list_decisions to see them.')
 
-    def list(self, state: str | None = None, status: str | None = None) -> list[dict]:
-        return [d for d in self._load()["decisions"] if (not state or d["state"] == state) and (not status or d["status"] == status)]
+    def list(self, state: str | None = None, status: str | None = None, today: date | None = None) -> list[dict]:
+        found = [d for d in self._load()["decisions"] if (not state or d["state"] == state) and (not status or d["status"] == status)]
+        for d in found:
+            if d["memo"]:
+                d["memo"]["next"] = next_step(d["memo"], today or date.today())
+        return found
 
     def create(self, *, state: str, indicator: str, concern: str, likely_reason: str, decision: str, learn_from: str, owner_role: str,
                expected_value: float, review_date: str, today: date | None = None) -> dict:
@@ -155,24 +185,29 @@ class DecisionLog:
         return d
 
     def memo_step(self, decision_id: str, step: str, *, today: date | None = None, **given) -> dict:
-        """One step a person takes on the page: approve (with their edits), sent, or replies."""
+        """One step a person takes on the page: approve (with their edits), sent, replies, reminded or called."""
         today = today or date.today()
         with self.lock:
             book = self._load()
             d = self._find(book, decision_id)
             memo = d.get("memo")
-            allowed = {"approve": ("draft",), "sent": ("approved",), "replies": ("sent",)}
+            allowed = {"approve": ("draft",), "sent": ("approved",), "replies": ("sent",), "reminded": ("sent",), "called": ("sent",)}
             if step not in allowed or not memo or memo["status"] not in allowed[step]:
                 raise DecisionError(f"This step does not fit: the memo is {memo['status'] if memo else 'not drafted'}. The order is approve, sent, then replies.")
             if step == "approve":
                 memo.update(self._memo_text(d, given["instructions"], given["early_sign"], given["report_by"], today), status="approved", approved=str(today))
             elif step == "sent":
                 memo.update(status="sent", sent=str(today))
+            elif step in ("reminded", "called"):
+                now = next_step(memo, today)
+                if now["action"] != {"reminded": "remind", "called": "call"}[step]:
+                    raise DecisionError(f"Not yet. The next step is: {now['say']}")
+                memo[step] = str(today)
             else:
-                asked, confirmed, sign = int(given["asked"]), int(given["confirmed"]), float(given["sign_value"])
-                if not (asked > 0 and 0 <= confirmed <= asked and 0 <= sign <= 100):
-                    raise DecisionError("Check the numbers: districts that confirmed can't be more than districts asked, and the early sign is a percentage from 0 to 100.")
-                memo["replies"] = {"date": str(today), "asked": asked, "confirmed": confirmed, "sign_value": sign}
+                asked, replied, confirmed, sign = int(given["asked"]), int(given["replied"]), int(given["confirmed"]), float(given["sign_value"])
+                if not (asked > 0 and 0 <= confirmed <= replied <= asked and 0 <= sign <= 100):
+                    raise DecisionError("Check the numbers: districts that started can't be more than those that replied, or those that replied more than those asked, and the early sign is a percentage from 0 to 100.")
+                memo["replies"] = {"date": str(today), "asked": asked, "replied": replied, "confirmed": confirmed, "sign_value": sign}
             self._save(book)
         return d
 

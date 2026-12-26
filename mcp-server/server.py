@@ -46,6 +46,7 @@ REPLACE = {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": Tru
 INSTRUCTIONS = """Helps a state TB programme head decide whether the current approach works, what to borrow from better states, and whether a past decision made a difference.
 Order that works well: assess_state, then states_to_learn_from for the weakest result, then search_studies, then challenge_decision, then log_decision, then draft_memo if the user wants districts to act, then show_dashboard.
 You can draft a memo but not approve or send it. Only the programme head does that, on the page.
+When list_decisions shows a memo, its 'next' says what to do about districts that are silent: remind once, then call. Repeat it; do not suggest another order.
 Figures are public state totals for 2022 and 2023. There is no district or patient data."""
 
 
@@ -283,7 +284,7 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
         state, error, body = session["state"], "", None
         try:
             body = await request.json()
-            given = {k: body.get(k) or 0 for k in ("asked", "confirmed", "sign_value")}
+            given = {k: body.get(k) or 0 for k in ("asked", "replied", "confirmed", "sign_value")}
             given |= {"instructions": str(body.get("instructions") or "").splitlines(), "early_sign": str(body.get("early_sign") or ""), "report_by": str(body.get("report_by") or "")}
             state = log.memo_step(str(body.get("id") or ""), str(body.get("step") or ""), **given)["state"]
         except ValueError as e:
@@ -296,7 +297,7 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
         d = next((d for d in log.list() if d["id"] == request.path_params["decision_id"]), None) if _page(request) else None
         if not d or not d.get("memo"):
             return HTMLResponse("<p>There is no such memo, or the page has closed.</p>", 404, private)
-        return HTMLResponse(memo.page(d), headers=private)
+        return HTMLResponse(memo.reminder(d) if "reminder" in request.query_params else memo.page(d), headers=private)
 
     return mcp
 

@@ -39,3 +39,13 @@ table {{ width: 100%; border-collapse: collapse; }} td {{ border: 1px solid #999
 <p>{e(p['goal'])}</p><p>Signature: ____________________</p>
 <h1>Reply form</h1><table><tr><td>District</td><td></td></tr><tr><td>Started (yes or no, and from which date)</td><td></td></tr><tr><td>{e(m['early_sign'])}</td><td></td></tr><tr><td>What stands in the way</td><td></td></tr></table>
 </body></html>"""
+
+
+def reminder(d: dict) -> str:
+    m, e = d["memo"], escape
+    sent = f" of {_day(m['sent'])}" if m.get("sent") else ""
+    return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Reminder {e(d['id'])}</title><style>body {{ font: 16px/1.55 Georgia, serif; max-width: 42rem; margin: 2rem auto; padding: 0 1rem; color: #191919; }}</style></head><body>
+<p>To the District TB Officers who have not yet replied, {e(d['state'])}</p><p><strong>Reminder: {e(paragraphs(d)['subject'])}</strong></p>
+<p>We have not yet received your reply to the memo{sent}. It was due on {_day(m['report_by'])}.</p>
+<p>Please send us three things: whether you have started, your figure for "{e(m['early_sign'])}", and what stands in the way. A short reply is enough, also if you have not started.</p>
+<p>State Programme Head, {e(d['state'])}</p></body></html>"""

@@ -36,7 +36,8 @@ Figures are published state totals for 2022 and 2023. There is no patient data. 
 
 1. The agent challenges the decision, logs it, and drafts a memo with one to four instructions and an early sign districts can report within weeks.
 2. The programme head edits and approves the memo on the page, then prints it or saves it as PDF and sends it. The server adds the figures and a reply form.
-3. They mark it as sent, then record how many districts have started and the early sign.
+3. They mark it as sent, then record how many districts replied, how many started, and the early sign.
+4. The page and `list_decisions` say what comes next. After the report date, silent districts get one reminder, with the text ready to send. Seven days later, the ones still silent get a call. Districts that replied but could not start are listed apart, because they need help and not a reminder.
 
 The figures are state totals, so the memo goes to all districts. It can't say which district is behind.
 
@@ -64,7 +65,7 @@ The first start makes the two keys and saves them in `.env`, which git ignores. 
 python -m pytest tests
 ```
 
-41 tests, no LLM needed. 29 of them check the server's promises over HTTP: the tool list, viewer refusals, wrong keys, the decision file, the memo steps, helpful errors, the study search during an outage, and the page. Latest output: [tests/test-output.txt](tests/test-output.txt). The extension's side is tested in `../tests/mcp.test.js`.
+42 tests, no LLM needed. 30 of them check the server's promises over HTTP: the tool list, viewer refusals, wrong keys, the decision file, the memo steps, helpful errors, the study search during an outage, and the page. Latest output: [tests/test-output.txt](tests/test-output.txt). The extension's side is tested in `../tests/mcp.test.js`.
 
 ## Files
 

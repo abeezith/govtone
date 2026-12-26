@@ -182,10 +182,10 @@ def _memo_dialog(url: str) -> None:
             Button("Approve memo", button_type="submit")
     with Dialog(name="replies_open", title="Record the replies", description="Count what the districts sent back."):
         Div(css_class="hidden")
-        with Form(on_submit=Fetch.post(url, body={"id": "{{ memo_id }}", "state": "{{ d.state }}", "step": "replies", "asked": "{{ r_asked }}", "confirmed": "{{ r_confirmed }}", "sign_value": "{{ r_sign }}"},
+        with Form(on_submit=Fetch.post(url, body={"id": "{{ memo_id }}", "state": "{{ d.state }}", "step": "replies", "asked": "{{ r_asked }}", "replied": "{{ r_replied }}", "confirmed": "{{ r_confirmed }}", "sign_value": "{{ r_sign }}"},
                                        on_success=_saved("Replies saved", "replies_open"), on_error=ShowToast("{{ $error }}", variant="error"))), Column(gap=4):
             _problem()
-            for name, label in (("r_asked", "Districts asked"), ("r_confirmed", "Districts that confirmed they started"), ("r_sign", "Early sign across those districts, %")):
+            for name, label in (("r_asked", "Districts asked"), ("r_replied", "Districts that replied"), ("r_confirmed", "Districts that have started"), ("r_sign", "Early sign across those districts, %")):
                 with _field(label):
                     Input(name=name, input_type="number", required=True)
             Button("Save replies", button_type="submit")
@@ -198,7 +198,8 @@ def _memo(url: str, can_write: bool) -> None:
             Text("Memo to District TB Officers: {{ $item.memo.status }}", css_class="font-medium")
             Muted("Asks for: {{ $item.memo.early_sign }}, by {{ $item.memo.report_by }}")
             with If("$item.memo.replies"):
-                Text("{{ $item.memo.replies.confirmed }} of {{ $item.memo.replies.asked }} districts have started. Early sign: {{ $item.memo.replies.sign_value }}%.")
+                Text("{{ $item.memo.replies.replied }} of {{ $item.memo.replies.asked }} districts replied, {{ $item.memo.replies.confirmed }} have started. Early sign: {{ $item.memo.replies.sign_value }}%.")
+            Text("Next: {{ $item.memo.next.say }}", css_class="font-medium")
         with Row(gap=2, css_class="shrink-0"):
             Button("Read", variant="outline", size="sm", on_click=OpenLink("{{ origin }}" + url + "/{{ $item.id }}"))
             if can_write:
@@ -208,6 +209,11 @@ def _memo(url: str, can_write: bool) -> None:
                                                                   SetState("m_early_sign", "{{ $item.memo.early_sign }}"), SetState("m_report_by", "{{ $item.memo.report_by }}"), SetState("memo_open", True)])
                 with If("$item.memo.status == 'approved'"):
                     Button("I have sent it", size="sm", on_click=Fetch.post(url, body={"id": "{{ $item.id }}", "state": "{{ d.state }}", "step": "sent"}, on_success=_saved("Marked as sent", "memo_open")))
+                for action, step, label in (("remind", "reminded", "I have reminded them"), ("call", "called", "I have called them")):
+                    with If(f"$item.memo.next.action == '{action}'"):
+                        if action == "remind":
+                            Button("Reminder text", variant="outline", size="sm", on_click=OpenLink("{{ origin }}" + url + "/{{ $item.id }}?reminder"))
+                        Button(label, size="sm", on_click=Fetch.post(url, body={"id": "{{ $item.id }}", "state": "{{ d.state }}", "step": step}, on_success=_saved("Saved", "memo_open")))
                 with If("$item.memo.status == 'sent'"):
                     Button("Record replies", size="sm", on_click=[*pick, SetState("replies_open", True)])
 

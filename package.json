@@ -1,6 +1,6 @@
 {
   "name": "govtone",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "description": "Chrome/Edge extension: write to officials politely, briefly and without sounding like AI.",
   "license": "MIT",
