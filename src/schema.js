@@ -45,7 +45,7 @@
     if (s.type === 'object') {
       g.properties = {};
       for (const [k, v] of Object.entries(s.properties)) g.properties[k] = toGemini(v);
-      g.required = s.required.slice();
+      if (s.required && s.required.length) g.required = s.required.slice();
       g.propertyOrdering = Object.keys(s.properties);
     }
     if (s.type === 'array') g.items = toGemini(s.items);

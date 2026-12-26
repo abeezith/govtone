@@ -5,6 +5,66 @@ The newest entry goes at the top.
 
 ---
 
+## Assignment 4: My own MCP server, with a Prefab page (built; run on a real model pending)
+
+**Situation.** A state TB programme head gets tables every month, but no answer to the question that matters: is our approach working, and if not, what should we copy, and from whom? A dashboard shows activity. It does not remember what was decided, or check whether it helped.
+
+**Task.** Build an MCP server and connect it to the Assignment 3 agent. It needs an internet tool, create-read-update-delete on a local file, and a Prefab UI, all used by one prompt. Changes must be safe, errors must help, and contract tests must run without an LLM.
+
+**Action.** Decisions (26 Dec 2026):
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | Theme: TB elimination, "my state against other states", with Karnataka as my state | A real decision-maker with a real question |
+| 2 | "Effective" means finding at least 90% of the target **and** curing at least 85%. Both must pass | One average could hide a weak half |
+| 3 | The verdict also compares with similar states, by the official TB score (since 0.8.0) | Good enough and better than others are different questions |
+| 4 | The file is a decision log: worry, guess at the reason, decision, expected value, review date, learning | It keeps the thinking, not only the numbers |
+| 5 | The server fills in the figures; the person fills in the judgement | Neither the model nor the person can mistype a figure |
+| 6 | "Did it work" = my change minus my peers' change | Everyone may have improved anyway |
+| 7 | Every change waits for approval, and a viewer key can't change anything | Two locks: one in the agent, one in the server |
+| 8 | HTTP on this computer, not stdio | The agent lives in Chrome, which can't start a program |
+| 9 | The page asks the server again when a slider moves | One set of rules, so the page and the agent can't disagree |
+
+**Result.** Twelve tools, 66 server tests and 84 extension tests. A run in Chromium with a scripted model went through assess, learn, search, approve, log and open page; with a viewer key the same run was refused at the log step and still finished. Real runs: [first](logs/4-tb-review-decision-to-memo.md), [lead key](logs/5-tb-review-lead.md), [viewer key refused](logs/6-tb-review-viewer-refused.md). _To add: the video link._
+
+The first run on real Gemini 3.5 Flash-Lite (26 Dec) used five tools in four queries and got every figure right. It also showed three weak spots. It never mentioned deaths, the largest curing gap. It settled for one loosely related study. It added words of its own to my reason. The fix was mostly in the tools, not the prompt: the assessment now names the gap in a sentence, a thin search says to look again, and the field descriptions ask for my words only (0.4.1).
+
+A later run, for Madhya Pradesh, showed a worse one. I expected 87% cured, but the state was already at 87.3%, so the server refused. Its error said "send a higher number", and the agent made one up: 88.5. I approved it, and the final answer never mentioned the change. The error now says only the programme head can set the number, and the approval card marks any number or date I did not give (0.4.2). A helpful error must also say what the agent may **not** decide.
+
+Then I asked how a decision becomes action (0.5.0). The agent now challenges a weak decision, logs it and drafts a memo from the State Programme Head to District TB Officers. It has no tool to approve or send: only a person can do that, on the page. Leaving a tool out is a stronger guard than a rule in the prompt.
+
+My own rule for silent districts is now in the code (0.5.1): remind once, and if there is still no reply, call. The server works out the next step from the dates and the counts, so the agent repeats my rule and does not invent one.
+
+The first real run of the full loop used all the needed tools from one prompt. It also added an instruction to the memo that I had not decided (immediate referral), and the tone check called it polite. Now the agent may only suggest extra actions, and the tone check flags orders (0.5.2).
+
+The tone check then flagged "immediate" as harsh. National TB guidance uses that very word for referring a patient with warning signs, so the check was wrong and I had it changed (0.5.3). A style rule must never soften a clinical instruction. I also made the early sign "arrival confirmed" and not "referral made", because a referral on paper helps no patient.
+
+The agent still wrote "patients checked" in the memo. It had copied the example in the tool's description, not my words. I removed the example (0.5.4). To a model, an example is an instruction. In the viewer run three searches found nothing, because every word had to match, so the server now widens a thin search itself and marks loose matches.
+
+Then I asked for pages that read as fast as the 2 by 2 map (0.6.0). What worked was one question, one picture and one unit: every gap is now a number of patients. Borrowing also changed. "Learn from Andhra Pradesh" is not something a district can do, but "check every adult for severe illness at diagnosis, as Tamil Nadu did" is.
+
+But a clear recommendation is not a prescription. One size does not fit all, so in 0.6.1 each practice first asks three questions about the local situation, such as whether a hospital bed is within reach. The answers change the draft decision. The tool brings the evidence and the person brings the context.
+
+The panel had the same problem of one size for all: one "Follow-up agent" tab held two different jobs. In 0.6.2 the tab is called Agentic Flow, with a Decision Making section and a Follow-up section. The agent loop is shared, but each section gives the agent only its own tools, so there is less for the user and the model to mix up.
+
+Separate did not have to mean unconnected. In 0.7.0 a saved decision puts its own items in Follow-up, and one click drafts the email to districts with GovTone's NVC rewrite from Assignments 1 and 2. The link is plain code, because copying a date or a figure needs no judgement and a model could get it wrong. Joining them also exposed a real conflict: GovTone's tone rule wanted to soften "refer immediately", which could delay care. Now that sentence is protected in code, and a rewrite that drops the word is sent back.
+
+Before submitting I had the server attacked on purpose (0.7.1). The access rules held. The weak spots were duller: a decision file that was valid JSON but not a decision log caused a crash, unusual date formats were saved, a broken form made the page fail, and "Bengaluru" got the hint "Did you mean West Bengal?". Each one is now a contract test.
+
+I had shared the programme's official TB score early on, and asked if it was used. It was only shown in a note. The verdict used our own score, which leaves out what is not printed, and Karnataka's weak spot was exactly what was missing. So the tool called Karnataka "ahead of peers" when it is 19th of 21 (0.8.0). When an official figure exists, it decides, and my own figure explains. A missing value can flatter you.
+
+The same version closes the two gaps left by the attack run. A model can still word things badly, so the server now writes the top line of the page, and code looks up every figure in the answer. A person can approve too fast, so the approval card shows my words beside the agent's. A check is only worth having if the reader can finish it in seconds.
+
+My next two real runs used the same prompt on 0.7.1 ([log](logs/7-tb-review-old-verdict.md)) and 0.8.0 ([log](logs/8-tb-review-official-score.md)). The verdict changed from "ahead of peers" to "not working and behind", which is the official picture. But both answers said "D8 was logged" when the server had refused it as a duplicate. The number check could not see that, because nothing was wrong with the numbers. In 0.8.1 code reads the tool results and lists what the run really changed, and a decision worded a little differently is caught as the same one. Checking the facts in an answer is not enough. Check its claims about what was done.
+
+The three runs on 0.8.1 did what they should: [lead](logs/9-tb-review-lead.md), [viewer](logs/10-tb-review-viewer-refused.md) and [delete](logs/11-tb-review-delete.md). Reading them closely still paid off. The agent deleted decisions by id without looking them up, so the approval card could not show their text. It put "within 7 days", from a study, into my instruction. It changed one word in a study's title. All three are now caught by code (0.8.2). One is not: it wrote "early deaths" beside 6.7%, which is all deaths. A right figure with a wrong meaning still needs a person who knows the subject.
+
+What the data said about Karnataka in 2023: finding 81.9% (8,138 patients short of the cut-off) and curing 84.6% (only 339 short). Deaths, 6.7% against 3.8% for similar states, explain more of the curing gap than patients who stop treatment.
+
+**Reflection.** _To be written by me after the first real run._
+
+---
+
 ## Assignment 3: A follow-up agent with tools (built, run on real Gemini, [video](https://youtu.be/iOo_0tBGkBY))
 
 **Situation.** Meeting Ledger lists who promised what, but nothing works out what is late or drafts the follow-up. An LLM alone can't: it doesn't have the list or today's date, and it miscounts working days.

@@ -13,7 +13,7 @@
 
   <nav class="tabs" role="tablist">
     <button type="button" role="tab" id="tab-tone" aria-controls="view-tone" aria-selected="true">Tone check</button>
-    <button type="button" role="tab" id="tab-agent" aria-controls="view-agent" aria-selected="false">Follow-up agent</button>
+    <button type="button" role="tab" id="tab-agent" aria-controls="view-agent" aria-selected="false">Agentic Flow</button>
   </nav>
 
   <section>
@@ -61,7 +61,8 @@
       <button id="rewrite" type="button" class="primary">Rewrite</button>
       <span id="rw-status" class="muted"></span>
     </div>
-    <label id="fallback-row" class="small" style="display:flex;gap:6px;align-items:center"><input id="fallback" type="checkbox"> If it fails twice, try the other model</label>
+    <label class="small" style="display:flex;flex-direction:row;gap:6px;align-items:center" title="Nonviolent Communication: observation, feeling, need, request. When this is off, GovTone uses it only for complaints, conflicts and repeated reminders."><input id="nvc-on" type="checkbox"> Always use NVC (observation, feeling, need, request)</label>
+    <label id="fallback-row" class="small" style="display:flex;flex-direction:row;gap:6px;align-items:center"><input id="fallback" type="checkbox"> If it fails twice, try the other model</label>
     <p class="muted small" id="key-note">Rewrite sends the draft to the model chosen in Settings, only when you press this button.</p>
     <div id="input-notes"></div>
     <div id="pii-confirm" class="notice" hidden>
@@ -104,9 +105,29 @@
 
   <main id="view-agent" role="tabpanel" aria-labelledby="tab-agent" hidden>
     <section>
+      <div class="flows" role="group" aria-label="What do you want to do?">
+        <button type="button" id="flow-decide" aria-pressed="true">Decision Making</button>
+        <button type="button" id="flow-follow" aria-pressed="false">Follow-up</button>
+      </div>
+      <p id="flow-about" class="small muted"></p>
+    </section>
+    <section id="ag-decide">
+      <strong>TB review tools</strong> <span id="ag-srv-status" class="small muted" role="status">Not connected</span>
+      <div class="row">
+        <input id="ag-srv-key" type="password" placeholder="Access key (lead or viewer)" autocomplete="off" aria-label="Access key for the TB review server">
+        <button id="ag-srv-connect" type="button">Connect</button>
+        <button id="ag-srv-off" type="button" hidden>Disconnect</button>
+      </div>
+      <details id="ag-srv-box" hidden><summary class="small">What the server offers</summary><ul id="ag-srv-tools" class="small"></ul></details>
+      <div class="row"><button id="ag-srv-sample" type="button" hidden>Use the example question</button></div>
+      <p class="muted small">Start mcp-server on this computer first. A lead key can change the decision log after you approve; a viewer key can only read.</p>
+    </section>
+    <section id="ag-follow" hidden>
       <label>Action items from Meeting Ledger (use its Copy button)
         <textarea id="ag-items" rows="6" placeholder="[ ] Ravi: Send the volunteer list (due Fri 18 Dec) · Camp review, 14 Dec"></textarea>
       </label>
+      <div class="row"><button id="ag-from-log" type="button">Add from the decision log</button> <span id="ag-from-log-status" class="muted small" role="status"></span></div>
+      <div id="ag-log-emails" class="row"></div>
       <div class="row"><label class="inline">Try a made-up list <select id="ag-sample"><option value="">Choose…</option></select></label></div>
       <p id="ag-parsed" class="muted small"></p>
       <details><summary class="small">Holidays to skip</summary>
@@ -116,24 +137,35 @@
     </section>
     <section>
       <label>Question
-        <textarea id="ag-question" rows="3" placeholder="What's overdue, and who should I nudge first?"></textarea>
+        <textarea id="ag-question" rows="3"></textarea>
       </label>
       <div class="row">
         <button id="ag-run" type="button" class="primary">Run agent</button>
         <button id="ag-stop" type="button" hidden>Stop</button>
         <span id="ag-status" class="muted" role="status"></span>
       </div>
-      <p class="muted small">Your question and the items the agent looks up are sent to the model above. Phone numbers, emails, Aadhaar and PAN are masked first.</p>
+      <p id="ag-sent" class="muted small"></p>
     </section>
     <section id="ag-chain-box" hidden>
       <strong>Reasoning chain</strong>
       <ol id="ag-chain"></ol>
     </section>
+    <section id="ag-changes-box" hidden>
+      <strong>What this run changed</strong>
+      <ul id="ag-changes"></ul>
+    </section>
     <section id="ag-answer-box" hidden>
       <strong>Answer</strong>
       <div id="ag-answer"></div>
+      <div id="ag-numbers"></div>
       <div class="row"><button id="ag-copy" type="button">Copy answer</button></div>
       <p id="ag-info" class="muted small"></p>
+    </section>
+    <section id="ag-next-box" hidden>
+      <strong>Carry it out</strong>
+      <p id="ag-next-text" class="small"></p>
+      <div id="ag-next-emails" class="row"></div>
+      <div class="row"><button id="ag-next-follow" type="button">Open Follow-up</button></div>
     </section>
     <section id="ag-log-box" hidden>
       <div class="row"><button id="ag-copylog" type="button">Copy log</button><button id="ag-savelog" type="button">Download log</button></div>
@@ -155,7 +187,9 @@
   <script src="../src/metrics.js"></script>
   <script src="../src/jsonview.js"></script>
   <script src="../src/actions.js"></script>
+  <script src="../src/handoff.js"></script>
   <script src="../src/agent-tools.js"></script>
+  <script src="../src/mcp-client.js"></script>
   <script src="../src/agent.js"></script>
   <script src="../src/samples.js"></script>
   <script src="../src/reminders.js"></script>

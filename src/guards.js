@@ -154,11 +154,15 @@
     const promises = newItems(PROMISE_RE, rewrite, input);
     add('promises', 'No new promises or threats', !promises.length, `Added: ${promises.join(', ')}`, true);
 
+    if (lintApi.URGENT_REFERRAL.test(input)) add('urgent_referral', 'Immediate referral kept', lintApi.URGENT_REFERRAL.test(rewrite), 'The draft asks to refer patients immediately. Keep the word "immediately" in that sentence: softening it could delay care.', true);
+
     const foul = findAbuse(rewrite);
     add('foul', 'No foul language', !foul.length, `Found: ${foul.join(', ')}`, true);
 
     const lang = detectLanguage(rewrite);
     add('language', 'Same language as asked', lang === expectedLanguage, `Expected ${expectedLanguage}, got ${lang}`, true);
+
+    if (opts.nvc) add('nvc', 'NVC steps filled in', !!data.nvc, 'nvc is null. Fill in observation, feeling, need and request.', true);
 
     const rob = lintApi.robot(rewrite);
     add('prose', 'Written as full sentences', rob.bullets < 2 && !rob.markdown, `${rob.bullets} bullet lines${rob.markdown ? ', markdown' : ''}`, true);

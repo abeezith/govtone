@@ -50,7 +50,10 @@ body.demo #raw { max-height: none; }
 #raw .j-k { color: #93c5fd; } #raw .j-s { color: #fde68a; } #raw .j-num { color: #86efac; }
 #raw .j-n, #raw .j-b { color: #f9a8d4; } #raw .j-p { color: #94a3b8; }
 
-/* ---------- follow-up agent ---------- */
+/* ---------- agentic flow ---------- */
+.flows { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; background: #f2f4f7; border-radius: 8px; }
+.flows button { border: 0; background: none; color: var(--muted); }
+.flows button[aria-pressed="true"] { background: #fff; color: var(--accent); font-weight: 600; box-shadow: 0 1px 2px rgb(16 24 40 / 15%); }
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
 .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); }
 .tabs button[aria-selected="true"] { color: var(--accent); border-color: var(--accent); font-weight: 600; }
@@ -71,3 +74,15 @@ label.inline { flex-direction: row; align-items: center; gap: 6px; white-space: 
 #ag-answer { white-space: pre-wrap; border: 1px solid var(--line); border-radius: 6px; padding: 8px; margin: 6px 0; overflow-wrap: anywhere; }
 #ag-reminders { list-style: none; padding: 0; margin: 6px 0; }
 #ag-reminders li { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin: 4px 0; }
+#ag-chain .compare { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 6px 0; font-size: 12px; }
+#ag-chain .compare th, #ag-chain .compare td { text-align: left; vertical-align: top; padding: 4px 6px 4px 0; border-top: 1px solid #fedf89; overflow-wrap: anywhere; }
+#ag-chain .compare th { font-size: 11px; font-weight: 400; color: var(--muted); } #ag-chain .compare tr > :first-child { width: 22%; }
+#ag-chain .compare td { white-space: pre-line; } #ag-chain .none { color: var(--muted); font-size: 11px; }
+#ag-chain .about { font-weight: 600; margin-top: 8px; } #ag-chain .point { margin: 2px 0; white-space: pre-line; }
+#ag-chain mark, #ag-answer mark { background: #fedf89; color: inherit; border-radius: 3px; padding: 0 1px; }
+#ag-changes { padding-left: 16px; margin: 4px 0; }
+#ag-changes .no { color: var(--high); font-weight: 600; }
+#ag-numbers { font-size: 12px; color: var(--muted); }
+#ag-srv-key { flex: 1; min-width: 0; }
+#ag-srv-tools { padding-left: 16px; margin: 4px 0; }
+#ag-chain .warn, #ag-numbers .warn { color: var(--high); font-weight: 600; }

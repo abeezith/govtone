@@ -122,14 +122,204 @@
     }
   };
 
+  /** How instructions to officials sound: harsh or machine-made wording, from the GovTone linter. "Immediately" is allowed: national TB guidance uses it for urgent referral, and a number of hours could be read as leave to wait. */
+  function toneNotes(instructions) {
+    const notes = Lint.lint(instructions.join('\n'), { reader: 'official', length: 'long' }).issues
+      .filter((i) => (i.rule === 'directive' && !/^immediately$/i.test(i.match)) || i.rule === 'ai-tell').map((i) => `"${i.match}": ${i.fix}`);
+    const bare = instructions.filter((i) => !/\b(please|request|kindly|help)\b/i.test(i)).length;
+    if (bare) notes.push(`${bare} of ${instructions.length} instructions read as orders. Start with "Please".`);
+    return notes;
+  }
+
+  const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const isoDate = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+
+  /** Splits what the user wrote into its dates and the text without them, so "30 June" can't pass as the number 30. */
+  function datesIn(text) {
+    const dates = [];
+    const take = (toDate) => (whole, ...g) => { dates.push({ iso: toDate(g), said: whole }); return ' '; };
+    const month = `(${MONTHS.join('|')})[a-z]*\\.?`;
+    const n = (m) => MONTHS.indexOf(m.toLowerCase()) + 1;
+    const rest = text
+      .replace(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g, take((g) => isoDate(g[0], g[1], g[2])))
+      .replace(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?(?: of)? ${month},? (\\d{4})\\b`, 'gi'), take((g) => isoDate(g[2], n(g[1]), g[0])))
+      .replace(new RegExp(`\\b${month} (\\d{1,2})(?:st|nd|rd|th)?,? (\\d{4})\\b`, 'gi'), take((g) => isoDate(g[2], n(g[0]), g[1])))
+      .replace(/\b(\d{1,2})[/.](\d{1,2})[/.](\d{4})\b/g, take((g) => isoDate(g[2], g[1], g[0])));
+    return { dates, rest };
+  }
+
+  const NUMBER = /(?<![\p{L}\d.:_]|[\p{L}\d]-)(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?/gu; // not the 1 in D1 or the 06 in 2027-06-30
+  const numbersIn = (text) => (text.match(NUMBER) || []).map((s) => ({ said: s, value: Number(s.replace(/,/g, '')) }));
+  const COMMON = new Set('please that this with from they them their there then than have will been were what when which would could should each every more most into over also only and the for are was its our you your not'.split(' '));
+  // Endings are cut so that "patient" matches "patients" and "confirm" matches "confirmed".
+  const stem = (w) => w.toLowerCase().replace(/(?:ing|ed|es|s)$/, '').slice(0, 6);
+  const wordsIn = (text) => (text.match(/\p{L}[\p{L}\p{M}'-]*/gu) || []).filter((w) => w.length > 2 && !COMMON.has(w.toLowerCase()));
+  const sentences = (text) => text.split(/(?<=[.!?।])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
+
+  /**
+   * Puts what the user said beside what the agent wants to save. Plain code, so the model can't talk its way past it.
+   * Each row: { key, value, said (the user's own words, or ''), added (words the user never used, and figures found nowhere), warn, note }.
+   */
+  function compare(args, question, events = []) {
+    const { dates, rest } = datesIn(question);
+    const mine = sentences(question);
+    const known = new Set(wordsIn(question).map(stem));
+    const figures = numbersIn(rest);
+    const fromTools = new Set(results(events).filter((e) => e.name !== 'challenge_decision').flatMap((e) => figuresIn(e.result)));
+    const holding = (text) => mine.find((s) => s.toLowerCase().includes(text.toLowerCase())) || '';
+    const row = (key, value) => {
+      if (typeof value === 'number') {
+        const hit = figures.find((f) => f.value === value);
+        return hit ? { said: mine.find((s) => numbersIn(datesIn(s).rest).some((f) => f.value === value)) || hit.said, added: [], warn: '' }
+          : { said: '', added: [String(value)], warn: 'You never gave this number. The agent chose it.' };
+      }
+      const text = Array.isArray(value) ? value.join('\n') : String(value);
+      if (/^\d{4}-\d\d-\d\d$/.test(text)) {
+        const hit = dates.find((d) => d.iso === text);
+        if (hit) return { said: hit.said, added: [], warn: '' };
+        return { said: dates.map((d) => d.said).join(', '), added: [text], warn: dates.length ? 'This is not a date you gave.' : 'You never gave a full date. The agent chose it.' };
+      }
+      if (/^D\d+$/i.test(text)) return { said: holding(text), added: [], warn: '' };
+      if (/^(state|learn_from)$/.test(key)) return { said: holding(text), added: [], warn: holding(text) ? '' : 'You did not name this state. The agent chose it.' };
+      if (/^[a-z]+(_[a-z]+)*$/.test(text)) return { said: '', added: [], warn: '', chosen: true }; // a code from the tool's own list
+      const words = wordsIn(text);
+      const added = [...new Set(words.filter((w) => !known.has(stem(w))))];
+      const own = numbersIn(text).filter((f) => !numbersIn(question).some((q) => q.value === f.value));
+      // Only the concern reports facts. A figure in an instruction, a goal or a date must come from the user, even if some study holds it too.
+      const reports = key === 'concern';
+      const extra = own.filter((f) => !reports || !fromTools.has(f.value)).map((f) => f.said);
+      const reported = reports && own.length && !extra.length; // a fact from the tools, not a decision the agent made up
+      const stems = new Set(words.map(stem));
+      const overlap = (s) => wordsIn(s).filter((w) => stems.has(stem(w))).length;
+      const best = [...mine].sort((a, b) => overlap(b) - overlap(a))[0] || '';
+      const no = (t) => /\b(not|never|no|don't|do not|without|stop)\b/i.test(t);
+      return {
+        said: overlap(best) ? best : '', added: [...added, ...extra],
+        note: reported ? 'Written by the agent. Its figures come from the tools.' : '',
+        warn: added.length > words.length / 2 && !reported ? "Mostly the agent's words, not yours." : no(text) && !no(question) ? 'This says "not" or "no". You did not.' : ''
+      };
+    };
+    return Object.entries(args).map(([key, value]) => ({ key, value, ...row(key, value) }));
+  }
+
+  /** Every object in the tool results so far, newest first. */
+  function* objects(value) {
+    if (!value || typeof value !== 'object') return;
+    if (!Array.isArray(value)) yield value;
+    for (const v of Object.values(value)) yield* objects(v);
+  }
+  /** Every figure in a value: numbers as they are, and those inside text, also the parts of dates. */
+  function figuresIn(value) {
+    if (typeof value === 'number') return [Math.abs(value)];
+    if (typeof value === 'string') return (value.match(/(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?/g) || []).map((s) => Number(s.replace(/,/g, '')));
+    return value && typeof value === 'object' ? Object.values(value).flatMap(figuresIn) : [];
+  }
+  const results = (events) => events.filter((e) => e.type === 'tool' && e.ok).reverse();
+
+  /** What else the user should see before they approve: the decision an id stands for, and what the challenge found. */
+  function background(name, args, events) {
+    const out = {};
+    if (args.decision_id) {
+      const id = String(args.decision_id).toUpperCase();
+      let memo;
+      for (const e of results(events)) for (const o of objects(e.result)) if (!out.about && o.id === id && o.decision) { out.about = `${id}: ${o.state}. ${o.decision}`; memo = o.memo; }
+      if (!out.about) out.about = `${id}: there is no such decision in the log.`;
+      if (name === 'draft_memo') {
+        const refused = [...events].reverse().find((e) => e.type === 'tool' && e.name === 'log_decision');
+        const twin = refused && !refused.ok && /already in the log as (D\d+)/.exec(refused.result.error);
+        out.cautions = [
+          ...(memo ? [`${id} already has a memo draft. Approving replaces it.`] : []),
+          ...(twin && twin[1] !== id ? [`Your decision is in the log as ${twin[1]}, but this memo is for ${id}.`] : [])
+        ];
+      }
+    }
+    if (name === 'log_decision') {
+      const same = (a) => ['state', 'indicator', 'expected_value', 'review_date'].every((k) => String(a[k]).toLowerCase() === String(args[k]).toLowerCase());
+      const tested = results(events).find((e) => e.name === 'challenge_decision' && same(e.args));
+      out.challenge = tested ? (tested.result.challenges.length ? tested.result.challenges : ['No concerns found.']) : ['The agent did not test these exact figures first. You can decline and ask it to.'];
+    }
+    return out;
+  }
+
+  const CHANGES = { log_decision: 'decision', review_decision: 'review', delete_decision: 'deletion', draft_memo: 'memo draft' };
+  /** What a run really changed, read from the tool results. The agent's own account of it can be wrong. */
+  function changes(events) {
+    const out = [];
+    events.forEach((e, i) => {
+      if (e.type === 'tool' && e.name === 'set_reminder' && e.ok && e.result.set) out.push({ ok: true, text: `Reminder set for ${e.result.for}.` });
+      if (e.type !== 'approval') return;
+      const what = CHANGES[e.name] || e.name;
+      const done = events.slice(i).find((t) => t.type === 'tool' && t.name === e.name);
+      const error = done && !done.ok ? String(done.result.error) : '';
+      const id = done && done.ok && (done.result.decision_id || done.result.id || (done.result.deleted && done.result.deleted.id));
+      if (!done || /not known whether/.test(error)) out.push({ ok: false, text: `Not known if saved: ${what}. The connection broke or the run was stopped. Check the review page.` });
+      else if (error) out.push({ ok: false, text: `Not saved: ${what}. ${error.split(/(?<=\.)\s/)[0]}` });
+      else if (e.name === 'delete_decision') out.push({ ok: true, text: `Deleted: decision ${id}.` });
+      else out.push({ ok: true, text: `Saved: ${what}${id ? ` ${id}` : ''}.` });
+    });
+    return out;
+  }
+
+  /**
+   * Looks up every figure of the final answer in the tool results and the question. A figure counts as found if a source rounds to it.
+   * It can't tell if a figure is used for the wrong thing, only that it came from somewhere.
+   */
+  function checkNumbers(answer, question, events) {
+    const approved = new Set(events.filter((e) => e.type === 'approval' && e.approved).map((e) => e.name));
+    const sources = figuresIn(question);
+    for (const e of results(events)) {
+      // Tools repeat what they were given. A figure the agent typed into a call is no source, unless the user approved that call.
+      const typed = approved.has(e.name) ? [] : figuresIn(e.args);
+      sources.push(...figuresIn(e.result).filter((n) => !typed.includes(n)));
+    }
+    const list = answer.replace(/^\s*\d+[.)]\s/gm, ' '); // 1. 2. 3. at the start of a line
+    const seen = new Map();
+    for (const f of numbersIn(list)) {
+      const places = (f.said.split('.')[1] || '').length;
+      const small = !places && f.value <= 10 && !new RegExp(`(?<![\\d.])${f.said}\\s*(?:%|percent|points)`).test(list); // "two or 3 steps"
+      if (!small) seen.set(f.said, sources.some((s) => Math.abs(s - f.value) <= 0.5 * 10 ** -places + 1e-9));
+    }
+    return { checked: seen.size, missing: [...seen].filter(([, ok]) => !ok).map(([said]) => said) };
+  }
+
+  /**
+   * Runs one tool call on a connected MCP server. A tool that changes data runs only after the user approves it.
+   * ctx: { question, confirmChange(tool, args, names of values the user never gave) -> true when the user agreed, onApproval(name, approved), signal }
+   */
+  /** Quoted titles in the answer that no tool returned word for word, for example a study title with one word changed. */
+  function wrongTitles(answer, question, events) {
+    const plain = (t) => t.toLowerCase().replace(/[^\p{L}\p{M}\d]+/gu, ' ').trim();
+    const strings = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(strings) : []);
+    const known = plain([question, ...results(events).flatMap((e) => strings(e.result))].join(' | '));
+    return [...answer.matchAll(/["“]([^"“”\n]{25,})["”]/g)].map((m) => m[1].trim()).filter((t) => !known.includes(plain(t)));
+  }
+
+  async function runRemote(server, name, args, ctx) {
+    const tool = server.tools.find((t) => t.name === name);
+    const errors = Schema.checkAgainst(args, tool.input_schema);
+    if (errors.length) return { ok: false, result: { error: `The input does not match the schema for ${name}: ${errors.join('; ')}. Fix this and call the tool again.` } };
+    if (!tool.readOnly) {
+      let events = ctx.events || [];
+      const reader = args.decision_id && server.tools.find((t) => t.name === 'list_decisions' && t.readOnly);
+      if (reader) { // The person must see what an id stands for, also when the agent never looked it up.
+        const now = await server.call(reader.name, {}, ctx.signal);
+        if (now.ok) events = [...events.filter((e) => e.name !== reader.name), { type: 'tool', name: reader.name, args: {}, ...now }];
+      }
+      const approved = await ctx.confirmChange(tool, args, { rows: compare(args, ctx.question || '', events), ...background(name, args, events) });
+      ctx.onApproval(name, approved);
+      if (!approved) return { ok: false, result: { error: 'The user declined this change. Nothing was changed. Do not try it again; carry on without it or ask what they want instead.' } };
+    }
+    return server.call(name, args, ctx.signal);
+  }
+
   /**
    * Runs one tool call. Never throws: a failure comes back as { ok: false, result: { error } } so the model can correct itself.
    * ctx: { items, holidays, now, minScore, confirmReminder(reminder) -> true when the user agreed and it was saved }
    */
-  async function run(name, args, ctx) {
+  async function run(name, args, ctx, offered = TOOLS) {
     const tool = TOOLS.find((t) => t.name === name);
     try {
-      if (!tool) throw new ToolError(`There is no tool called "${name}". Available tools: ${TOOLS.map((t) => t.name).join(', ')}.`);
+      if (!tool) throw new ToolError(`There is no tool called "${name}". Available tools: ${offered.map((t) => t.name).join(', ')}.`);
       const errors = Schema.checkAgainst(args, tool.input_schema);
       if (errors.length) throw new ToolError(`The input does not match the schema for ${name}: ${errors.join('; ')}. Fix this and call the tool again.`);
       return { ok: true, result: await RUN[name](args, ctx) };
@@ -138,7 +328,7 @@
     }
   }
 
-  const api = { TOOLS, run };
+  const api = { TOOLS, run, runRemote, compare, background, checkNumbers, wrongTitles, changes, toneNotes };
   if (isNode) module.exports = api;
   else root.GovToneAgentTools = api;
 })(typeof self !== 'undefined' ? self : this);

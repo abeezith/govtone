@@ -78,6 +78,15 @@
       .filter(Boolean);
   }
 
+  // Referring a patient immediately is medical urgency, not impatience. Softening it could delay care.
+  const URGENT_REFERRAL = /\b(refer(red|ral|rals|s)?\b[^.!?\n]*\bimmediately|immediately\b[^.!?\n]*\brefer(red|ral|rals|s)?)\b/i;
+  function isUrgentReferral(text, hit) {
+    if (!/^immediately$/i.test(hit.match)) return false;
+    const from = Math.max(...['.', '!', '?', '\n'].map((c) => text.lastIndexOf(c, hit.index))) + 1;
+    const end = text.slice(hit.index).search(/[.!?\n]/);
+    return URGENT_REFERRAL.test(text.slice(from, end < 0 ? undefined : hit.index + end));
+  }
+
   function findAll(text, re) {
     const flags = re.flags.includes('g') ? re.flags : re.flags + 'g';
     const g = new RegExp(re.source, flags);
@@ -133,7 +142,7 @@
 
     if (r.senior) {
       for (const [re, fix] of DIRECTIVE) {
-        for (const hit of findAll(body, re)) add('directive', 'high', 'May read as directive to a senior reader', hit, fix);
+        for (const hit of findAll(body, re)) if (!isUrgentReferral(body, hit)) add('directive', 'high', 'May read as directive to a senior reader', hit, fix);
       }
     }
 
@@ -178,7 +187,7 @@
     return { issues, stats: { words: wc, sentences: sents.length, target: max, reader, length }, score };
   }
 
-  const api = { lint, READERS, LENGTHS, words, robot };
+  const api = { lint, READERS, LENGTHS, words, robot, URGENT_REFERRAL };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GovToneLint = api;
 })(typeof self !== 'undefined' ? self : this);
