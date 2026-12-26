@@ -1,0 +1,60 @@
+# TB review MCP server
+
+An MCP server that helps a state TB programme head answer four questions: who is doing well, where is our gap, what can we borrow, and did it make a difference? It connects to the GovTone agent, a Chrome extension, and works with any agent that speaks MCP over HTTP.
+
+Figures are published state totals for 2022 and 2023. There is no patient data. The method, cut-offs and limits are in [SCORING.md](SCORING.md).
+
+## Tools
+
+| Tool | What it does | Kind |
+|---|---|---|
+| `assess_state` | Verdict, both cut-offs, patients still needed, every indicator against peers, and where patients are missed or lost | Reads |
+| `rank_states` | States ranked on one indicator | Reads |
+| `states_to_learn_from` | Peers that lead now, and peers that started near you and then improved | Reads |
+| `check_change` | Change from 2022 to 2023, less the change peers saw anyway | Reads |
+| `search_studies` | Published studies on what works, live from Europe PMC | Reads the **internet** |
+| `list_decisions` | The decision log | Reads the **local file** |
+| `log_decision` | Adds a decision. The server fills in today's figures | **Changes the file** |
+| `review_decision` | Records the result and what was learned | **Changes the file** |
+| `delete_decision` | Removes a decision logged by mistake | **Changes the file** |
+| `show_dashboard` | Opens the interactive review page | **Prefab UI** |
+
+## One prompt that uses all of it
+
+> Karnataka is my state. Is our TB approach working, and which states should we learn from to cure more patients? Find published studies on what works. Then log this decision for me: check every new patient for high risk on the first day, because I think high-risk patients are spotted late. The State TB Officer owns it, we expect 87% cured, and we review it on 30 June 2027. Finally, open the review page.
+
+## The Prefab page
+
+- Sliders move the two cut-offs. The server applies the rules again, so the page and the agent never disagree.
+- Pick another state in the list, or click a row in the table.
+- Four tabs, one for each question. The last one compares what happened with where the state would be if it had moved like its peers.
+- A form logs a decision and shows the server's refusal if something is wrong.
+
+## Safety
+
+- **Two keys.** A lead key can change the decision log. A viewer key is read only, and the refusal tells the agent what to do next.
+- **Approval.** The agent shows every change to the user and waits. A tool counts as safe only if the server marks it read only.
+- **No double entries.** The same open decision is never saved twice. The agent retries reads after a lost connection, never writes.
+- **Only this computer.** The server listens on 127.0.0.1 and turns other websites away. The page has a long random address, and can do only what the key that opened it could.
+- **Errors say what to do next**, for example: `"Karnatka" is not a state or union territory in the data. Did you mean Karnataka?`
+
+## Run it
+
+Needs Python 3.10 or newer.
+
+- **Windows:** double-click `start-windows.bat`.
+- **Mac or Linux:** `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/python server.py`
+
+The first start makes the two keys and saves them in `.env`, which git ignores. Load the extension (see the [main README](../README.md#install-developer-mode)), open **Follow-up agent**, paste a key under **TB review tools** and press **Connect**.
+
+## Tests
+
+```bash
+python -m pytest tests
+```
+
+33 tests, no LLM needed. 21 of them check the server's promises over HTTP: the tool list, viewer refusals, wrong keys, the decision file, helpful errors, the study search during an outage, and the page. Latest output: [tests/test-output.txt](tests/test-output.txt). The extension's side is tested in `../tests/mcp.test.js`.
+
+## Files
+
+`server.py` tools, keys and page addresses · `insights.py` the four questions · `scoring.py` the verdict rules · `decisions.py` the decision file · `studies.py` Europe PMC · `dashboard.py` and `drawings.py` the Prefab page · `data/` figures, rebuilt from the reports with `tools/`

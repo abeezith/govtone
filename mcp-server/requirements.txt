@@ -1,0 +1,5 @@
+fastmcp==4.2.11
+prefab-ui==0.22.0
+httpx2>=2.18
+python-dotenv>=1.2
+pytest>=9

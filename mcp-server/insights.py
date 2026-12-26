@@ -1,0 +1,192 @@
+"""Answers to a programme head's questions, worked out from the published numbers.
+
+  who is doing well, and why      -> compare_states, where_the_gap_is
+  what can laggards borrow        -> states_to_learn_from
+  did it make a difference        -> change_against_peers
+
+"Why" here means where the gap sits, not what caused it. Only the programme head can say what caused it.
+"""
+from difflib import get_close_matches
+from functools import cache
+from statistics import median
+
+from scoring import DATA, WEIGHTS, CutOffs, assess, indicators, load, peer_group
+
+YEAR, YEAR_BEFORE = 2023, 2022
+SOURCE = "India TB Report 2024 (2023 data) and India TB Report 2023 (2022 data), Central TB Division, public state totals"
+
+LABELS = {
+    "notification": "Finding: patients notified, % of target",
+    "treatment_success": "Curing: patients treated successfully, %",
+    "hiv_status": "HIV status known, %",
+    "drug_test": "Drug-resistance test done, % of benchmark",
+    "nutrition_paid": "Nutrition support paid, %",
+    "dr_treated": "Drug-resistant patients put on treatment, %",
+    "child_tpt": "Children in contact given preventive treatment, %",
+}
+SHORT = {
+    "notification": "Finding", "treatment_success": "Curing", "hiv_status": "HIV status", "drug_test": "Drug test",
+    "nutrition_paid": "Nutrition", "dr_treated": "Resistant TB", "child_tpt": "Prevention",
+}
+TRACKED = ("notification", "treatment_success")  # the two indicators we have for both years
+
+
+class Unknown(ValueError):
+    """A wrong input. The message says what to send instead."""
+
+
+@cache
+def data(year: int = YEAR) -> dict[str, dict]:
+    return load(DATA.with_name(f"states_{year}.csv"))
+
+
+def states() -> list[str]:
+    return [s for s in data() if s != "INDIA"]
+
+
+def find_state(name: str) -> str:
+    by_lower = {s.lower(): s for s in states()}
+    key = " ".join(name.replace("&", "and").split()).lower()
+    if key in by_lower:
+        return by_lower[key]
+    close = get_close_matches(key, by_lower, n=3, cutoff=0.6)
+    hint = f"Did you mean {' or '.join(by_lower[c] for c in close)}?" if close else f"Known names: {', '.join(states())}."
+    raise Unknown(f'"{name}" is not a state or union territory in the data. {hint} There is no district data yet.')
+
+
+def find_indicator(name: str, allowed=tuple(LABELS)) -> str:
+    if name not in allowed:
+        raise Unknown(f'There is no indicator "{name}" for this. Use one of: {", ".join(allowed)}.')
+    return name
+
+
+def pct(part, whole):
+    return None if part is None or not whole else round(100 * part / whole, 1)
+
+
+def _r(v):
+    return None if v is None else round(v, 1)
+
+
+def value(state: str, indicator: str, year: int = YEAR) -> float | None:
+    row = data(year)[state]
+    if year == YEAR:
+        return _r(indicators(row)[indicator])
+    part, whole = {"notification": ("notified", "notif_target"), "treatment_success": ("treated_successfully", "outcome_cohort")}[indicator]
+    return pct(row[part], row[whole])
+
+
+def peers(state: str) -> list[str]:
+    return [s for s in states() if s != state and peer_group(s) == peer_group(state)]
+
+
+def peer_median(state: str, indicator: str) -> float | None:
+    known = [v for p in peers(state) if (v := value(p, indicator)) is not None]
+    return _r(median(known)) if known else None
+
+
+def state_report(state: str, cutoffs: CutOffs = CutOffs()) -> dict:
+    """The verdict, what it rests on, and how many patients stand between the state and the cut-offs."""
+    a, row = assess(data(), cutoffs)[state], data()[state]
+    rows = []
+    for k in LABELS:
+        mine, theirs = value(state, k), peer_median(state, k)
+        rows.append({
+            "indicator": k, "name": SHORT[k], "meaning": LABELS[k], "value": mine, "peer_median": theirs, "weight": WEIGHTS[k],
+            "gap_to_peers": None if mine is None or theirs is None else round(mine - theirs, 1),
+        })
+    known = sorted((r for r in rows if r["gap_to_peers"] is not None), key=lambda r: r["gap_to_peers"])
+    more_found = max(0, round(cutoffs.notification / 100 * row["notif_target"] - row["notified"]))
+    more_cured = max(0, round(cutoffs.treatment_success / 100 * row["outcome_cohort"] - row["treated_successfully"]))
+    notes = []
+    missing = [r["name"] for r in rows if r["value"] is None]
+    if missing:
+        notes.append(f"Not published for {state}: {', '.join(missing)}. The score uses the remaining {a['score_rests_on']} of 100 points, and peers are scored on the same ones.")
+    if abs(a["score"] - a["peer_median"]) < 2:
+        notes.append("The score is within 2 points of the peer median, so read 'ahead' or 'behind' as 'about level'.")
+    if abs(a["score"] - a["official_score"]) > 5:
+        notes.append(f"The published TB score is {a['official_score']}, more than 5 points away from ours, partly because ours leaves out what is not published by state.")
+    return {
+        "state": state, "year": YEAR, "verdict": a["verdict"], "action": a["action"], "effective": a["effective"], "ahead_of_peers": a["ahead_of_peers"],
+        "finding": {"value": value(state, "notification"), "cut_off": cutoffs.notification, "pass": a["gates"]["finding"], "more_patients_needed": more_found},
+        "curing": {"value": value(state, "treatment_success"), "cut_off": cutoffs.treatment_success, "pass": a["gates"]["curing"], "more_patients_needed": more_cured},
+        "score": a["score"], "peer_median_score": a["peer_median"], "official_score": a["official_score"], "peer_group": a["peer_group"],
+        "indicators": rows, "strongest": [r["indicator"] for r in known[::-1] if r["gap_to_peers"] > 0][:2], "weakest": [r["indicator"] for r in known if r["gap_to_peers"] < 0][:2],
+        "notes": notes, "source": SOURCE,
+    }
+
+
+def where_the_gap_is(state: str) -> dict:
+    """Splits the two headline results into parts, to show where patients are being missed or lost."""
+
+    def parts(s):
+        r = data()[s]
+        return {
+            "public_sector_finding": pct(r["notified"] - (r["notified_private"] or 0), r["notif_target"] - (r["notif_target_private"] or 0)),
+            "private_sector_finding": pct(r["notified_private"], r["notif_target_private"]),
+            "tests_per_lakh_people": r["tests_per_lakh"],
+            "died": pct(r["died"], r["outcome_cohort"]),
+            "stopped_treatment": pct(r["lost_to_follow_up"], r["outcome_cohort"]),
+        }
+
+    mine, others = parts(state), [parts(p) for p in peers(state)]
+    row = data()[state]
+    private_missed = (row["notif_target_private"] or 0) - (row["notified_private"] or 0)
+    return {
+        "state": state,
+        "parts": [{"part": k, "value": v, "peer_median": _r(median(known)) if (known := [o[k] for o in others if o[k] is not None]) else None} for k, v in mine.items()],
+        "patients_short_of_target": {"public": round(max(0, row["notif_target"] - row["notified"] - private_missed)), "private": round(max(0, private_missed))},
+        "note": "This shows where the gap is, not what caused it.",
+    }
+
+
+def compare_states(indicator: str, among: list[str] | None = None) -> list[dict]:
+    """States ranked on one indicator, best first. States with no published value are left out."""
+    ranked = sorted(((v, s) for s in among or states() if (v := value(s, indicator)) is not None), reverse=True)
+    result = assess(data())
+    return [{"rank": i, "state": s, "value": v, "verdict": result[s]["verdict"]} for i, (v, s) in enumerate(ranked, 1)]
+
+
+def change(state: str, indicator: str) -> dict:
+    """One state's change between the two years. A better percentage from a smaller target is flagged."""
+    before, after = value(state, indicator, YEAR_BEFORE), value(state, indicator)
+    whole, part = ("notif_target", "notified") if indicator == "notification" else ("outcome_cohort", "treated_successfully")
+    old, new = data(YEAR_BEFORE)[state], data()[state]
+    out = {"state": state, "before": before, "after": after, "change": round(after - before, 1), "patients_before": int(old[part]), "patients_after": int(new[part])}
+    if indicator == "notification":
+        out |= {"target_before": int(old[whole]), "target_after": int(new[whole])}
+        if new[whole] < old[whole] and after > before and new[part] <= old[part]:
+            out["caution"] = "The percentage rose only because the target was cut. No more patients were found."
+    return out
+
+
+def change_against_peers(state: str, indicator: str) -> dict:
+    """Did it make a difference? The state's change, less the change its peers saw anyway."""
+    mine = change(state, indicator)
+    theirs = median(change(p, indicator)["change"] for p in peers(state))
+    extra = round(mine["change"] - theirs, 1)
+    reading = "moved about as much as peers" if abs(extra) < 1 else "improved more than peers" if extra > 0 else "moved less than peers"
+    return {
+        "indicator": indicator, "from_year": YEAR_BEFORE, "to_year": YEAR, **mine, "peer_median_change": round(theirs, 1), "change_beyond_peers": extra,
+        "reading": f"{state} {reading}.", "note": "A change beyond peers fits with a decision having worked. It does not prove it.", "source": SOURCE,
+    }
+
+
+def states_to_learn_from(state: str, indicator: str, count: int = 3) -> dict:
+    """Peers that lead now, and peers that started near this state and then improved. The second group is often easier to copy."""
+    mine, results = value(state, indicator), assess(data())
+
+    def card(s):
+        gap = where_the_gap_is(s)
+        return {"state": s, "value": value(s, indicator), "verdict": results[s]["verdict"], "context": {p["part"]: p["value"] for p in gap["parts"]}}
+
+    group = [r["state"] for r in compare_states(indicator, peers(state)) if mine is None or r["value"] > mine]
+    out = {"state": state, "indicator": indicator, "value": mine, "peer_group": peer_group(state), "leaders": [card(s) for s in group[:count]]}
+    if indicator in TRACKED:
+        start = value(state, indicator, YEAR_BEFORE)
+        moved = [c for p in peers(state) if abs(value(p, indicator, YEAR_BEFORE) - start) <= 4 and "caution" not in (c := change(p, indicator)) and c["change"] > change(state, indicator)["change"]]
+        out["started_near_and_improved"] = sorted(moved, key=lambda c: -c["change"])[:count]
+    if not group:
+        out["note"] = f"{state} already leads its peer group on this indicator."
+    return out
+

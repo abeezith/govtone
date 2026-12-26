@@ -60,6 +60,12 @@ _These are real runs on Gemini 3.5 Flash-Lite, 24 December 2026, with Saturday m
 - It works with Gemini or Claude, using your own key. Each query is one request and a run takes several, so free tiers run out quickly. A per-minute limit is waited out; a daily limit stops the run with a clear message.
 - The agent drafts messages. It cannot send them.
 
+## TB review tools (Assignment 4)
+
+The same agent can use tools from an MCP server. [`mcp-server/`](mcp-server/README.md) is one: it helps a state TB programme head decide whether the current approach works. It has ten tools, including a live study search, a decision log in a local file and an interactive page built with [Prefab](https://prefab.prefect.io).
+
+The agent asks the server which tools it has, so nothing about them is written into the extension. Every tool that changes data waits for your approval. How to run it, and the single prompt that uses everything: [mcp-server/README.md](mcp-server/README.md).
+
 ## Install (developer mode)
 
 1. Download or clone this repository.
@@ -82,7 +88,7 @@ npm test        # linter golden set, schema, guardrails, streaming parser, engin
 npm run zip     # package for the Chrome Web Store
 ```
 
-Code map: `src/lint.js` (local rules), `src/prompt.js` (prompt), `src/schema.js` (JSON schema + validator), `src/providers.js` (Claude and Gemini streaming), `src/partial.js` (shows the rewrite while JSON streams), `src/guards.js` (guardrails), `src/engine.js` (validate, retry, fallback), `src/bench.js` (benchmark scoring), `src/metrics.js` (local usage log), `src/agent.js` (agent loop and log), `src/agent-tools.js` (the four tools), `src/actions.js` (reads the pasted list, date maths), `src/reminders.js` (Chrome alarms), `src/samples.js` (made-up lists), `src/background.js` (toolbar and menu), `src/content.js` (reads and writes the compose box), `sidepanel/`, `options/`. No build step, no dependencies.
+Code map: `src/lint.js` (local rules), `src/prompt.js` (prompt), `src/schema.js` (JSON schema + validator), `src/providers.js` (Claude and Gemini streaming), `src/partial.js` (shows the rewrite while JSON streams), `src/guards.js` (guardrails), `src/engine.js` (validate, retry, fallback), `src/bench.js` (benchmark scoring), `src/metrics.js` (local usage log), `src/agent.js` (agent loop and log), `src/agent-tools.js` (the four tools, and approval for a server's tools), `src/mcp-client.js` (talks to an MCP server), `src/actions.js` (reads the pasted list, date maths), `src/reminders.js` (Chrome alarms), `src/samples.js` (made-up lists), `src/background.js` (toolbar and menu), `src/content.js` (reads and writes the compose box), `sidepanel/`, `options/`. No build step, no dependencies.
 
 ## Roadmap
 
@@ -90,6 +96,7 @@ Code map: `src/lint.js` (local rules), `src/prompt.js` (prompt), `src/schema.js`
 - **0.2:** streaming, Gemini Flash and Claude Haiku, schema-validated JSON with retry and fallback, NVC, guardrails, settings, benchmark, local usage log.
 - **0.2.x:** golden set of 50 real (anonymised) emails, false-alarm button, custom phrase lists, subject-line check.
 - **0.3:** follow-up agent with four tools and a visible reasoning chain.
+- **0.4:** the agent can use tools from a local MCP server, with approval before every change.
 - **Later:** Hindi and Odia rewrite, escalation ladder (gentle follow-up → reminder → escalation), shared engine with FormPilot.
 
 ## Licence

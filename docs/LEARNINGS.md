@@ -5,6 +5,34 @@ The newest entry goes at the top.
 
 ---
 
+## Assignment 4: My own MCP server, with a Prefab page (built; run on a real model pending)
+
+**Situation.** A state TB programme head gets tables every month, but no answer to the question that matters: is our approach working, and if not, what should we copy, and from whom? A dashboard shows activity. It does not remember what was decided, or check whether it helped.
+
+**Task.** Build an MCP server and connect it to the Assignment 3 agent. It needs an internet tool, create-read-update-delete on a local file, and a Prefab UI, all used by one prompt. Changes must be safe, errors must help, and contract tests must run without an LLM.
+
+**Action.** Decisions (26 Dec 2026):
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | Theme: TB elimination, "my state against other states", with Karnataka as my state | A real decision-maker with a real question |
+| 2 | "Effective" means finding at least 90% of the target **and** curing at least 85%. Both must pass | One average could hide a weak half |
+| 3 | The verdict also compares with similar states | Good enough and better than others are different questions |
+| 4 | The file is a decision log: worry, guess at the reason, decision, expected value, review date, learning | It keeps the thinking, not only the numbers |
+| 5 | The server fills in the figures; the person fills in the judgement | Neither the model nor the person can mistype a figure |
+| 6 | "Did it work" = my change minus my peers' change | Everyone may have improved anyway |
+| 7 | Every change waits for approval, and a viewer key can't change anything | Two locks: one in the agent, one in the server |
+| 8 | HTTP on this computer, not stdio | The agent lives in Chrome, which can't start a program |
+| 9 | The page asks the server again when a slider moves | One set of rules, so the page and the agent can't disagree |
+
+**Result.** Ten tools, 33 server tests and 7 new extension tests. A run in Chromium with a scripted model went through assess, learn, search, approve, log and open page; with a viewer key the same run was refused at the log step and still finished. _To add: runs on real Gemini, logs and the video link._
+
+What the data said about Karnataka in 2023: finding 81.9% (8,138 patients short of the cut-off) and curing 84.6% (only 339 short). Deaths, 6.7% against 3.8% for similar states, explain more of the curing gap than patients who stop treatment.
+
+**Reflection.** _To be written by me after the first real run._
+
+---
+
 ## Assignment 3: A follow-up agent with tools (built, run on real Gemini, [video](https://youtu.be/iOo_0tBGkBY))
 
 **Situation.** Meeting Ledger lists who promised what, but nothing works out what is late or drafts the follow-up. An LLM alone can't: it doesn't have the list or today's date, and it miscounts working days.

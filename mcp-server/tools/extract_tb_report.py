@@ -26,7 +26,9 @@ STATES = {
 COLUMNS = {
     "tests_per_lakh": ((185, 186), 6),
     "population_lakh": ((185, 186), 0),
+    "notif_target_private": ((187, 188), 1),
     "notif_target": ((187, 188), 2),
+    "notified_private": ((187, 188), 4),
     "notified": ((187, 188), 5),
     "notif_rate_per_lakh": ((187, 188), 8),
     "outcome_cohort": ((222, 223), 0),

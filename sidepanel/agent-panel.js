@@ -1,4 +1,4 @@
-/* global $, el, grow, GovToneGuards, GovToneActions, GovToneAgent, GovToneReminders, GovToneSamples, GovToneSettings */
+/* global $, el, grow, GovToneGuards, GovToneActions, GovToneAgent, GovToneReminders, GovToneSamples, GovToneSettings, GovToneMcp */
 // The follow-up agent tab. Uses $, el and grow from sidepanel.js.
 'use strict';
 
@@ -35,6 +35,43 @@ $('ag-items').addEventListener('input', () => { grow($('ag-items')); showParsed(
 $('ag-question').addEventListener('input', () => grow($('ag-question')));
 $('ag-holidays').addEventListener('change', () => chrome.storage.local.set({ agentHolidays: $('ag-holidays').value }));
 
+// ---------- the TB review server (MCP) ----------
+let server = null;
+const SERVER_QUESTION = 'Karnataka is my state. Is our TB approach working, and which states should we learn from to cure more patients? Find published studies on what works. Then log this decision for me: check every new patient for high risk on the first day, because I think high-risk patients are spotted late. The State TB Officer owns it, we expect 87% cured, and we review it on 30 June 2027. Finally, open the review page.';
+async function connectServer(key) {
+  $('ag-srv-connect').disabled = true;
+  $('ag-srv-status').textContent = 'Connecting…';
+  try {
+    server = await GovToneMcp.connect({ key });
+    await chrome.storage.local.set({ tbServerKey: key });
+    $('ag-srv-status').textContent = `Connected: ${server.tools.length} tools`;
+    $('ag-srv-tools').replaceChildren(...server.tools.map((t) => {
+      const li = el('li');
+      li.append(el('code', t.name), ` ${t.readOnly ? 'reads' : 'changes data, asks you first'}`);
+      return li;
+    }));
+  } catch (e) {
+    server = null;
+    $('ag-srv-status').textContent = e.message;
+  }
+  $('ag-srv-connect').disabled = false;
+  for (const id of ['ag-srv-box', 'ag-srv-off', 'ag-srv-sample']) $(id).hidden = !server;
+}
+$('ag-srv-connect').addEventListener('click', () => connectServer($('ag-srv-key').value.trim()));
+$('ag-srv-off').addEventListener('click', async () => {
+  server = null;
+  await chrome.storage.local.remove('tbServerKey');
+  $('ag-srv-key').value = '';
+  $('ag-srv-status').textContent = 'Not connected';
+  for (const id of ['ag-srv-box', 'ag-srv-off', 'ag-srv-sample']) $(id).hidden = true;
+});
+$('ag-srv-sample').addEventListener('click', () => {
+  $('ag-items').value = '';
+  $('ag-question').value = SERVER_QUESTION;
+  grow($('ag-items')); grow($('ag-question'));
+  showParsed();
+});
+
 // ---------- the reasoning chain ----------
 const pretty = (v) => JSON.stringify(v, null, 2);
 function toolLine(e) {
@@ -56,33 +93,39 @@ function showEvent(e) {
     if (e.text && e.calls.length) li.append(el('div', e.text, 'say'));
     chain.append(li);
   }
+  if (e.type === 'approval') chain.append(el('li', `You ${e.approved ? 'approved' : 'declined'} ${e.name}.`, 'query'));
   if (e.type === 'tool') chain.append(toolLine(e));
   if (e.type === 'final') chain.append(el('li', 'No more tool calls: this is the final answer.', 'query'));
 }
 
-// The agent suggests a reminder; nothing is set until the user clicks. The run waits here meanwhile.
-function confirmReminder(r, signal) {
+// The agent asks; nothing happens until the user clicks. The run waits here meanwhile.
+function askUser({ text, details, yesLabel, noLabel, status }, signal) {
   return new Promise((resolve) => {
     const li = el('li', undefined, 'ask');
     const row = el('div', undefined, 'row');
-    const yes = el('button', 'Set reminder', 'primary'), no = el('button', 'Not now');
+    const yes = el('button', yesLabel, 'primary'), no = el('button', noLabel);
     yes.type = no.type = 'button';
-    const done = async (ok) => {
-      signal.removeEventListener('abort', stop);
-      li.remove();
-      if (ok) await GovToneReminders.add(r);
-      resolve(ok);
-    };
+    const done = (ok) => { signal.removeEventListener('abort', stop); li.remove(); resolve(ok); };
     const stop = () => done(false);
     yes.addEventListener('click', () => done(true), { once: true });
     no.addEventListener('click', () => done(false), { once: true });
     signal.addEventListener('abort', stop, { once: true });
     row.append(yes, no);
-    li.append(el('div', `The agent suggests a reminder for ${whenText(r.when)}: ${r.note}`), row);
+    li.append(el('div', text), ...(details ? [details] : []), row);
     $('ag-chain').append(li);
-    $('ag-status').textContent = 'Waiting for your choice on the reminder.';
+    $('ag-status').textContent = status;
     li.scrollIntoView({ block: 'nearest' });
   });
+}
+async function confirmReminder(r, signal) {
+  const ok = await askUser({ text: `The agent suggests a reminder for ${whenText(r.when)}: ${r.note}`, yesLabel: 'Set reminder', noLabel: 'Not now', status: 'Waiting for your choice on the reminder.' }, signal);
+  if (ok) await GovToneReminders.add(r);
+  return ok;
+}
+function confirmChange(tool, args, signal) {
+  const details = el('dl');
+  for (const [k, v] of Object.entries(args)) details.append(el('dt', k.replace(/_/g, ' ')), el('dd', String(v)));
+  return askUser({ text: `The agent wants to change your decision log: ${tool.title}`, details, yesLabel: 'Approve', noLabel: 'Decline', status: 'Waiting for your approval.' }, signal);
 }
 
 // ---------- run ----------
@@ -101,6 +144,8 @@ $('ag-run').addEventListener('click', async () => {
       question, actionsText: $('ag-items').value, holidaysText: $('ag-holidays').value,
       settings: await GovToneSettings.load(), signal: stopper.signal,
       confirmReminder: (r) => confirmReminder(r, stopper.signal),
+      server, confirmChange: (tool, args) => confirmChange(tool, args, stopper.signal),
+      openPage: (url) => chrome.tabs.create({ url }),
       onStatus: (m) => { $('ag-status').textContent = m; },
       onEvent: (e) => { events.push(e); $('ag-chain-box').hidden = false; showEvent(e); }
     });
@@ -157,8 +202,9 @@ async function showReminders() {
 chrome.storage.onChanged.addListener((c) => { if (c[GovToneReminders.KEY]) showReminders(); });
 
 (async () => {
-  const s = await chrome.storage.local.get(['panelTab', 'agentHolidays']);
+  const s = await chrome.storage.local.get(['panelTab', 'agentHolidays', 'tbServerKey']);
   $('ag-holidays').value = s.agentHolidays || '';
   if (s.panelTab === 'agent') showTab('agent');
   showReminders();
+  if (s.tbServerKey) { $('ag-srv-key').value = s.tbServerKey; connectServer(s.tbServerKey); }
 })();

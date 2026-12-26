@@ -1,0 +1,188 @@
+"""The promises the server makes to any agent, checked over real HTTP messages. No LLM is involved."""
+import asyncio
+import json
+import sys
+from pathlib import Path
+
+import httpx2
+import pytest
+from starlette.testclient import TestClient
+
+sys.path.insert(0, str(Path(__file__).parent.parent))
+import studies
+from decisions import DecisionLog
+from server import HTTP, create_server
+
+LEAD, VIEWER = "test-lead-key", "test-viewer-key"
+READERS = {"assess_state", "rank_states", "states_to_learn_from", "check_change", "search_studies", "list_decisions", "show_dashboard"}
+WRITERS = {"log_decision", "review_decision", "delete_decision"}
+DECISION = {
+    "state": "Karnataka", "indicator": "treatment_success", "concern": "More patients die than in similar states.", "likely_reason": "Patients at high risk are spotted late.",
+    "decision": "Check every new patient for risk on day one.", "learn_from": "Odisha", "owner_role": "State TB Officer", "expected_value": 87, "review_date": "2099-06-30",
+}
+
+
+class Caller:
+    def __init__(self, http, key):
+        self.http, self.key = http, key
+
+    def send(self, method, params=None, **headers):
+        return self.http.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}, headers={
+            "Accept": "application/json, text/event-stream", "Authorization": f"Bearer {self.key}", "MCP-Protocol-Version": "2025-11-25", **headers})
+
+    def call(self, tool, **arguments):
+        result = self.send("tools/call", {"name": tool, "arguments": arguments}).json()["result"]
+        return result["isError"], result["content"][0]["text"] if result["isError"] else result["structuredContent"], result
+
+
+@pytest.fixture
+def log(tmp_path):
+    return DecisionLog(tmp_path / "decisions.json")
+
+
+@pytest.fixture
+def http(log):
+    app = create_server(log, LEAD, VIEWER).http_app(**HTTP)
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+        yield client
+
+
+@pytest.fixture
+def lead(http):
+    return Caller(http, LEAD)
+
+
+@pytest.fixture
+def viewer(http):
+    return Caller(http, VIEWER)
+
+
+# ---------- the tool list ----------
+def test_tools_are_listed_with_descriptions_and_say_if_they_change_data(lead):
+    tools = {t["name"]: t for t in lead.send("tools/list").json()["result"]["tools"]}
+    assert set(tools) == READERS | WRITERS
+    for name, tool in tools.items():
+        assert tool["annotations"]["readOnlyHint"] is (name in READERS), name
+        assert len(tool["description"]) > 40
+        assert all("description" in p for p in tool["inputSchema"]["properties"].values()), name
+
+
+# ---------- permission ----------
+def test_viewer_can_read_but_not_change(viewer, log):
+    assert viewer.call("assess_state", state="Karnataka")[0] is False
+    for tool, arguments in (("log_decision", DECISION), ("delete_decision", {"decision_id": "D1"}),
+                            ("review_decision", {"decision_id": "D1", "new_value": 88, "status": "worked", "learning": "It helped."})):
+        refused, message, _ = viewer.call(tool, **arguments)
+        assert refused
+        assert "read only" in message and "Do not try again" in message and "lead key" in message
+    assert not log.path.exists()
+
+
+def test_no_key_or_wrong_key_is_turned_away(http):
+    assert Caller(http, "wrong").send("tools/list").status_code == 401
+
+
+def test_other_websites_cannot_reach_the_server(lead):
+    assert lead.send("tools/list", Origin="https://example.com").status_code == 403
+    assert lead.send("tools/list", Origin="chrome-extension://abcdefghijklmnop").status_code == 200
+
+
+# ---------- the decision file ----------
+def test_a_decision_can_be_created_read_updated_and_deleted(lead, log):
+    failed, made, _ = lead.call("log_decision", **DECISION)
+    assert not failed
+    assert (made["id"], made["value_then"], made["cut_off"], made["status"]) == ("D1", 84.6, 85, "open")  # filled in by the server
+    assert lead.call("list_decisions", state="karnataka", status="open")[1]["count"] == 1
+    _, done, _ = lead.call("review_decision", decision_id="d1", new_value=87.6, status="worked", learning="Early risk checks were doable.", peer_change=1.8)
+    assert (done["review"]["change"], done["review"]["beyond_peers"], done["review"]["met_expectation"]) == (3.0, 1.2, True)
+    assert json.loads(log.path.read_text())["decisions"][0]["status"] == "worked"
+    assert lead.call("delete_decision", decision_id="D1")[1]["deleted"]["id"] == "D1"
+    assert lead.call("list_decisions")[1]["count"] == 0
+
+
+def test_sending_the_same_decision_twice_adds_it_once(lead):
+    lead.call("log_decision", **DECISION)
+    failed, message, _ = lead.call("log_decision", **DECISION)
+    assert failed and "already in the log as D1" in message
+    assert lead.call("list_decisions")[1]["count"] == 1
+
+
+# ---------- errors say what to do next ----------
+@pytest.mark.parametrize("change, hint", [
+    ({"state": "Karnatka"}, "Did you mean Karnataka"),
+    ({"learn_from": "Karnataka"}, "Pick another state"),
+    ({"expected_value": 80}, "already at 84.6"),
+    ({"review_date": "30 June"}, "YYYY-MM-DD"),
+    ({"review_date": "2020-01-01"}, "Pick a later date"),
+    ({"owner_role": "someone@example.com"}, "use a role"),
+    ({"concern": " "}, "do not make it up"),
+])
+def test_a_wrong_decision_is_refused_with_a_way_forward(lead, log, change, hint):
+    failed, message, _ = lead.call("log_decision", **{**DECISION, **change})
+    assert failed and hint in message
+    assert not log.path.exists()
+
+
+def test_unknown_id_and_damaged_file(lead, log):
+    assert "Call list_decisions" in lead.call("delete_decision", decision_id="D9")[1]
+    log.path.write_text("{broken")
+    failed, message, _ = lead.call("log_decision", **DECISION)
+    assert failed and "damaged" in message
+    assert log.path.read_text() == "{broken"  # never overwritten
+
+
+# ---------- insight ----------
+def test_a_smaller_target_is_not_mistaken_for_progress(lead):
+    _, result, _ = lead.call("check_change", state="Madhya Pradesh", indicator="notification")
+    assert result["change"] > 10 and result["patients_after"] < result["patients_before"]
+    assert "target was cut" in result["caution"]
+
+
+def test_lessons_come_from_peers_that_really_do_better(lead):
+    _, result, _ = lead.call("states_to_learn_from", state="Karnataka", indicator="treatment_success")
+    assert all(s["value"] > result["value"] for s in result["leaders"])
+    assert all(s["change"] > 2.1 for s in result["started_near_and_improved"])
+
+
+# ---------- the internet tool, with a pretend Europe PMC ----------
+def pretend(*replies):
+    left = list(replies)
+    return httpx2.AsyncClient(transport=httpx2.MockTransport(lambda request: left.pop(0)))
+
+
+def test_study_search_tries_again_after_a_short_outage():
+    paper = {"source": "MED", "id": "1", "title": "<i>TB</i> care", "pubYear": "2025", "abstractText": "Text", "journalInfo": {"journal": {"title": "J"}}}
+    client = pretend(httpx2.Response(503), httpx2.Response(200, json={"resultList": {"result": [paper]}}))
+    result = asyncio.run(studies.search("private sector", client=client, wait=0))
+    assert result == [{"id": "MED:1", "title": "TB care", "year": "2025", "journal": "J", "abstract": "Text", "url": "https://europepmc.org/article/MED/1"}]
+
+
+def test_study_search_that_stays_down_tells_the_agent_not_to_make_up_studies():
+    with pytest.raises(studies.StudySearchError, match="after 3 tries.*Do not cite studies from memory"):
+        asyncio.run(studies.search("private sector", client=pretend(*[httpx2.Response(503)] * 3), wait=0))
+
+
+# ---------- the Prefab page ----------
+def open_page(caller):
+    failed, content, result = caller.call("show_dashboard", state="Karnataka", headline="Both cut-offs are missed.")
+    assert not failed and "$prefab" in content
+    return result["_meta"]["open_url"].removeprefix("http://127.0.0.1:8000")
+
+
+def test_the_page_opens_and_follows_the_cut_offs(lead, http):
+    url = open_page(lead)
+    assert "Is our TB approach working?" in http.get(url).text
+    strict, easy = (http.get(f"{url}/data", params={"state": "Karnataka", "finding": f, "curing": 80}).json() for f in (90, 80))
+    assert (strict["effective"], easy["effective"]) == (False, True)
+    assert http.get("/dashboard/guessed").status_code == 404
+
+
+def test_the_page_can_do_only_what_its_opener_could(lead, viewer, http, log):
+    assert http.post(f"{open_page(viewer)}/decisions", json=DECISION).status_code == 403
+    assert not log.path.exists()
+    assert len(http.post(f"{open_page(lead)}/decisions", json=DECISION).json()["decisions"]) == 1
+
+
+def test_the_page_can_cite_only_studies_that_were_found(lead):
+    failed, message, _ = lead.call("show_dashboard", state="Karnataka", headline="Look here.", study_ids=["MED:999"])
+    assert failed and "did not come from search_studies" in message

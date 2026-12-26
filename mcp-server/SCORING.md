@@ -67,13 +67,21 @@ Panchayat criteria differ between sources. The 2023 handbook lists at least 50 t
 
 **Impact is a separate question.** Bronze, silver, gold and TB-free status need a 20%, 40%, 60% and over 80% fall in incidence from 2015. That needs incidence estimates or surveys, so the model does not infer it from notifications.
 
+## Change over time
+
+The India TB Report 2023 gives finding and curing for 2022, so two years can be compared.
+
+- **Change beyond peers** = the state's change, less the median change of its peer group. It fits with a decision having worked. It does not prove it.
+- **A smaller target is flagged.** Madhya Pradesh rose from 76.0% to 87.9% on finding, but its target was cut from 245,000 to 210,000 and it found fewer patients.
+- States that started within 4 points of yours in 2022 and then improved more are listed beside the leaders.
+
 ## Limits
 
 - 2023 is the newest year with all these tables. Treatment success describes patients notified in 2022.
 - Notification depends on how the target was set, and on how much testing is done.
 - Death and success rates also reflect age, other illness and how completely deaths are reported. A failed gate is a reason to look closer, not proof of poor work.
 - Peer groups come from a 2019 review. Ladakh is placed with the union territories (our assumption).
-- Karnataka's nutrition figure is incomplete in the report, so its score rests on 75 points. Its rank may be too high.
+- Karnataka's nutrition figure is incomplete in the report, so its score rests on 75 points. Peers are scored on the same indicators when a state is compared with them. On that basis Karnataka is 0.8 points above the peer median, which is about level.
 - Punjab's nutrition figure (5%) is printed that way in the report.
 
 ## Sources
@@ -85,4 +93,6 @@ Panchayat criteria differ between sources. The 2023 handbook lists at least 50 t
 - [TB Mukt Bharat Abhiyaan campaign 2026](https://tbcindia.mohfw.gov.in/wp-content/uploads/2026/03/TB-Mukt-Bharat-Abhiyan-Campaign-2026-v6.pdf): campaign indicators; it gives no state scores or pass marks
 - [TB Mukt Panchayat handbook](https://tbcindia.mohfw.gov.in/wp-content/uploads/2023/05/956455182TB-Mukt-Panchayat-Handbook.pdf), [paper 1](https://pmc.ncbi.nlm.nih.gov/articles/PMC11096675), [paper 2](https://pmc.ncbi.nlm.nih.gov/articles/PMC13438253/): panchayat criteria
 
-`data/states_2023.csv` is rebuilt with `python tools/extract_tb_report.py <report.pdf>`. The count columns add up to the report's INDIA row.
+India TB Report 2023, Central TB Division, gives the 2022 figures in `data/states_2022.csv` (`tools/extract_tb_report_2023.py`).
+
+`data/states_2023.csv` is rebuilt with `python tools/extract_tb_report.py <report.pdf>`. The count columns add up to the report's INDIA row, except the private-sector target for 2023, where the report's own total is 2,940 higher than its states.

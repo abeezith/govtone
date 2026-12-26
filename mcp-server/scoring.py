@@ -3,7 +3,7 @@
 Three separate questions, never mixed into one number:
   1. TB score  - how well is the programme run?     (official TB Index weights)
   2. Effective - does it find AND cure patients?    (two gates that must both pass)
-  3. Peers     - is it ahead of similar places?     (score against the peer-group median)
+  3. Peers     - is it ahead of similar places?     (score against the peer-group median, on the same indicators)
 """
 import csv
 from dataclasses import dataclass
@@ -127,23 +127,21 @@ def check_panchayat(values: dict[str, float]) -> dict[str, bool]:
 
 def assess(data: dict[str, dict], cutoffs: CutOffs = CutOffs()) -> dict[str, dict]:
     """The verdict for every state."""
-    states = {s: r for s, r in data.items() if s != "INDIA"}
-    values = {s: indicators(r) for s, r in states.items()}
-    scores = {s: tb_score(v) for s, v in values.items()}
-    medians = {}
-    for group in {peer_group(s) for s in states}:
-        medians[group] = median(scores[s][0] for s in states if peer_group(s) == group)
-
+    values = {s: indicators(r) for s, r in data.items() if s != "INDIA"}
     out = {}
-    for s, row in states.items():
-        v, (score, weight), group = values[s], scores[s], peer_group(s)
+    for s, v in values.items():
+        row, group = data[s], peer_group(s)
+        score, weight = tb_score(v)
+        # Peers are scored on the indicators this state has. Otherwise a state with a missing weak spot looks better than it is.
+        published = [k for k in v if v[k] is not None]
+        peer_median = median(tb_score({k: values[p][k] for k in published})[0] for p in values if peer_group(p) == group)
         gates = {"finding": v["notification"] >= cutoffs.notification, "curing": v["treatment_success"] >= cutoffs.treatment_success}
-        effective, ahead = all(gates.values()), score >= medians[group]
+        effective, ahead = all(gates.values()), score >= peer_median
         small = min(row["notified"], row["outcome_cohort"]) < cutoffs.min_cohort
         verdict, action = ("Too few patients to judge", "Review each patient") if small else VERDICTS[effective, ahead]
         out[s] = {
             "state": s, "indicators": v, "score": round(score, 1), "score_rests_on": weight, "official_score": row["official_tb_score"],
-            "peer_group": group, "peer_median": round(medians[group], 1), "gates": gates, "effective": effective, "ahead_of_peers": ahead,
+            "peer_group": group, "peer_median": round(peer_median, 1), "gates": gates, "effective": effective, "ahead_of_peers": ahead,
             "verdict": verdict, "action": action,
         }
     return out

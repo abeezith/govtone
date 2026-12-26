@@ -71,3 +71,6 @@ label.inline { flex-direction: row; align-items: center; gap: 6px; white-space: 
 #ag-answer { white-space: pre-wrap; border: 1px solid var(--line); border-radius: 6px; padding: 8px; margin: 6px 0; overflow-wrap: anywhere; }
 #ag-reminders { list-style: none; padding: 0; margin: 6px 0; }
 #ag-reminders li { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin: 4px 0; }
+#ag-chain dl { margin: 6px 0; } #ag-chain dt { font-size: 11px; color: var(--muted); } #ag-chain dd { margin: 0 0 4px; }
+#ag-srv-key { flex: 1; min-width: 0; }
+#ag-srv-tools { padding-left: 16px; margin: 4px 0; }

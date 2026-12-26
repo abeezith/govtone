@@ -1,0 +1,282 @@
+"""The review page a programme head sees, built with Prefab.
+
+Every number comes from `page_data`. Moving a cut-off or picking another state asks the server again,
+so the page and the agent always use the same rules.
+"""
+from contextlib import contextmanager
+
+from prefab_ui.actions import Fetch, OpenLink, SetState, ShowToast
+from prefab_ui.app import PrefabApp
+from prefab_ui.components import (
+    H1, H3, Alert, AlertDescription, AlertTitle, Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Column, DataTable,
+    DataTableColumn, Dialog, Field, Form, Grid, Input, Label, Large, Metric, Muted, P, Progress, Row, Select, SelectOption, Separator, Slider,
+    Small, Svg, Tab, Tabs, Text, Textarea,
+)
+from prefab_ui.components.charts import BarChart, ChartSeries
+from prefab_ui.components.control_flow import Else, ForEach, If
+from prefab_ui.rx import RESULT
+from prefab_ui.themes import Basic
+
+import insights
+from drawings import BLUE, ORANGE, slope, verdict_map
+from scoring import CutOffs, assess
+
+PART_NAMES = {
+    "public_sector_finding": "Finding in the public sector, % of target", "private_sector_finding": "Finding in the private sector, % of target",
+    "tests_per_lakh_people": "TB tests per lakh people", "died": "Patients who died, %", "stopped_treatment": "Patients who stopped treatment, %",
+}
+NAMES = {"Dadra and Nagar Haveli and Daman and Diu": "Dadra, Daman and Diu", "Andaman and Nicobar Islands": "Andaman and Nicobar"}
+
+
+def page_data(state: str, cutoffs: CutOffs, decisions: list[dict]) -> dict:
+    """Everything the page shows for one state and one pair of cut-offs."""
+    report, results = insights.state_report(state, cutoffs), assess(insights.data(), cutoffs)
+    group = insights.peers(state)
+    table = [
+        {"state": s, "name": NAMES.get(s, s), "finding": insights.value(s, "notification"), "curing": insights.value(s, "treatment_success"), "score": r["score"], "verdict": r["verdict"]}
+        for s, r in results.items()
+    ]
+    points = [{**t, "same_group": t["state"] in group} for t in table]
+    gap = insights.where_the_gap_is(state)
+    trends = {}
+    for k, cut in (("notification", cutoffs.notification), ("treatment_success", cutoffs.treatment_success)):
+        c = insights.change_against_peers(state, k)
+        trends[k] = {**c, "caution": c.get("caution", ""), "drawing": slope(state, c["before"], c["after"], round(c["before"] + c["peer_median_change"], 1), cut),
+                     "summary": f"{state} {c['change']:+.1f} points. Peers {c['peer_median_change']:+.1f}. Beyond peers {c['change_beyond_peers']:+.1f}."}
+    learn = {}
+    for k in insights.TRACKED:
+        found = insights.states_to_learn_from(state, k)
+        learn[k] = {
+            "leaders": [{"state": c["state"], "value": f"{c['value']}%", "detail": f"Died {c['context']['died']}%, stopped treatment {c['context']['stopped_treatment']}%, private sector finding {c['context']['private_sector_finding']}%"} for c in found["leaders"]],
+            "improvers": [{"state": c["state"], "value": f"{c['change']:+.1f}", "detail": f"From {c['before']}% to {c['after']}%" + (f", {c['patients_after'] - c['patients_before']:+,} patients found" if k == "notification" else "")} for c in found.get("started_near_and_improved", [])],
+        }
+    return {
+        "state": state, "verdict": report["verdict"], "action": report["action"], "effective": report["effective"], "peer_group": report["peer_group"].lower(),
+        "score": report["score"], "peer_score": report["peer_median_score"], "official": report["official_score"], "notes": report["notes"],
+        "finding": report["finding"], "curing": report["curing"],
+        "count": sum(r["effective"] for r in results.values()), "total": len(results),
+        "map": verdict_map(points, state, cutoffs.notification, cutoffs.treatment_success), "table": sorted(table, key=lambda t: -t["score"]),
+        "bars": [{"name": r["name"], "mine": r["value"], "peers": r["peer_median"]} for r in report["indicators"]],
+        "parts": [{"part": PART_NAMES[p["part"]], "mine": p["value"], "peers": p["peer_median"]} for p in gap["parts"]],
+        "short": gap["patients_short_of_target"], "trends": trends, "learn": learn, "decisions": decisions,
+    }
+
+
+def _gate(title: str, key: str, unit: str) -> None:
+    with Card():
+        with CardContent(), Column(gap=3):
+            with Row(justify="between", align="center"):
+                Text(title, css_class="font-semibold")
+                with If(f"d.{key}.pass"):
+                    Badge("✓ Passes", variant="success")
+                with Else():
+                    Badge("✕ Below cut-off", variant="destructive")
+            Metric(label=f"Cut-off {{{{ d.{key}.cut_off }}}}%", value=f"{{{{ d.{key}.value }}}}%")
+            Progress(value=f"{{{{ d.{key}.value }}}}", max=100, target=f"{{{{ d.{key}.cut_off }}}}")
+            with If(f"d.{key}.pass"):
+                Muted("At or above the cut-off.")
+            with Else():
+                Text(f"{{{{ d.{key}.more_patients_needed | number }}}} more patients {unit} would reach it.", css_class="font-medium")
+
+
+def _borrow(key: str, title: str) -> None:
+    with Card():
+        with CardHeader():
+            CardTitle(title)
+        with CardContent(), Column(gap=4):
+            for part, heading in (("improvers", "Started near you, then improved"), ("leaders", "Lead your group today")):
+                Small(heading, css_class="text-muted-foreground")
+                with If(f"d.learn.{key}.{part}.length == 0"):
+                    Muted("None in this peer group.")
+                with ForEach(f"d.learn.{key}.{part}"), Row(justify="between", align="center", gap=3):
+                    with Column(gap=0):
+                        Text("{{ $item.state }}", css_class="font-medium")
+                        Muted("{{ $item.detail }}")
+                    Large("{{ $item.value }}")
+                if part == "improvers":
+                    Separator()
+
+
+def _studies(studies: list[dict]) -> None:
+    with Card():
+        with CardHeader():
+            CardTitle("Published studies the agent found")
+            CardDescription("Live from Europe PMC. Read the study before you act on it.")
+        with CardContent(), Column(gap=3):
+            if not studies:
+                Muted("The agent did not pick any studies for this page.")
+            for s in studies:
+                with Row(justify="between", align="center", gap=4):
+                    with Column(gap=0):
+                        Text(s["title"], css_class="font-medium")
+                        Muted(f"{s['journal']}, {s['year']}")
+                    Button("Open study", variant="outline", size="sm", on_click=OpenLink(s["url"]))
+
+
+def _saved(message: str) -> list:
+    # The server always answers with the current log, and with an error text when it refused.
+    return [SetState("d.decisions", RESULT.decisions), SetState("problem", RESULT.error), SetState("form_open", "{{ !!$result.error }}"), ShowToast(f"{{{{ $result.error ? 'Not saved' : '{message}' }}}}")]
+
+
+def _problem() -> None:
+    with If("problem"), Alert(variant="destructive"):
+        AlertTitle("Not saved")
+        AlertDescription("{{ problem }}")
+
+
+@contextmanager
+def _field(label: str):
+    with Field():
+        Label(label)
+        yield
+
+
+def _decision_form(url: str) -> None:
+    names = ("indicator", "learn_from", "concern", "likely_reason", "decision", "owner_role", "expected_value", "review_date")
+    with Dialog(name="form_open", title="Log a decision", description="The numbers for today are filled in for you. You add the thinking.", css_class="max-w-2xl max-h-[90vh] overflow-y-auto"):
+        Button("Log a decision", on_click=SetState("problem", ""))
+        body = {"state": "{{ state }}", **{n: f"{{{{ f_{n} }}}}" for n in names}}
+        with Form(on_submit=Fetch.post(url, body=body, on_success=_saved("Decision saved"), on_error=ShowToast("{{ $error }}", variant="error"))), Column(gap=4):
+            _problem()
+            with Grid(columns=2, gap=4):
+                with _field("About"), Select(name="f_indicator", value="notification"):
+                    for k in insights.TRACKED:
+                        SelectOption(insights.SHORT[k], value=k)
+                with _field("State to learn from"), Select(name="f_learn_from", placeholder="Pick a state"):
+                    for s in insights.states():
+                        SelectOption(s, value=s)
+            with _field("What worries you"):
+                Textarea(name="f_concern", rows=2, required=True)
+            with _field("Likely reason (your guess, to be tested)"):
+                Textarea(name="f_likely_reason", rows=2, required=True)
+            with _field("Decision"):
+                Textarea(name="f_decision", rows=2, required=True)
+            with Grid(columns=3, gap=4):
+                with _field("Owner (a role)"):
+                    Input(name="f_owner_role", placeholder="State TB Officer", required=True)
+                with _field("Expected value, %"):
+                    Input(name="f_expected_value", input_type="number", required=True)
+                with _field("Review on"):
+                    Input(name="f_review_date", input_type="date", required=True)
+            Button("Save decision", button_type="submit")
+
+
+def _log(url: str, can_write: bool) -> None:
+    with Row(justify="between", align="center"):
+        with Column(gap=0):
+            H3("Decisions")
+            Muted("What was decided, why, and what happened next.")
+        if can_write:
+            _decision_form(url)
+        else:
+            Badge("Read only: a viewer can't change the log", variant="outline")
+    with If("d.decisions.length == 0"):
+        Muted("No decisions for this state yet.")
+    with ForEach("d.decisions"), Card():
+        with CardContent(), Column(gap=2):
+            with Row(justify="between", align="center"):
+                Text("{{ $item.id }}: {{ $item.decision }}", css_class="font-semibold")
+                Badge("{{ $item.status }}", variant="secondary")
+            Text("Worry: {{ $item.concern }}")
+            Text("Guess at the reason: {{ $item.likely_reason }}")
+            Muted("{{ $item.owner_role }} · learning from {{ $item.learn_from }} · was {{ $item.value_then }}%, expects {{ $item.expected_value }}% · review on {{ $item.review_date }}")
+            with If("$item.review"), Alert():
+                AlertTitle("Now {{ $item.review.new_value }}% ({{ $item.review.change }} points)")
+                AlertDescription("{{ $item.review.learning }}")
+
+
+def build(session_id: str, session: dict, decisions: list[dict]) -> PrefabApp:
+    state, cutoffs, base = session["state"], CutOffs(), f"/dashboard/{session_id}"
+    start = {"state": state, "cut_finding": cutoffs.notification, "cut_curing": cutoffs.treatment_success, "problem": "", "form_open": False, "d": page_data(state, cutoffs, decisions)}
+    refresh = Fetch.get(
+        f"{base}/data", params={"state": "{{ state }}", "finding": "{{ cut_finding }}", "curing": "{{ cut_curing }}"},
+        on_success=SetState("d", RESULT), on_error=ShowToast("The page could not refresh. Ask the agent to open it again.", variant="error"),
+    )
+    with PrefabApp(title=f"TB review: {state}", state=start, theme=Basic(accent="blue"), mode="light") as app, Column(gap=6, css_class="max-w-6xl mx-auto p-6"):
+        with Row(justify="between", align="end", gap=4):
+            with Column(gap=1):
+                H1("Is our TB approach working?")
+                Muted(f"{insights.YEAR} figures from the India TB Report. State totals only, no patient data.")
+            with Select(name="state", value=state, on_change=refresh, aria_label="State", css_class="w-64"):
+                for s in insights.states():
+                    SelectOption(s, value=s)
+        if session["headline"]:
+            with Alert():
+                AlertTitle(f"The agent's reading of {state}")
+                AlertDescription(session["headline"])
+        with Grid(columns={"default": 1, "md": 3}, gap=4):
+            with Card():
+                with CardContent(), Column(gap=3):
+                    Muted("Verdict for {{ d.state }}")
+                    H3("{{ d.verdict }}")
+                    with Row(gap=2):
+                        Badge("Next step: {{ d.action }}")
+                    P("Programme score {{ d.score }}. Median of {{ d.peer_group }} {{ d.peer_score }}.")
+            _gate("Finding patients", "finding", "found")
+            _gate("Curing patients", "curing", "cured")
+        with Card():
+            with CardContent(), Grid(columns={"default": 1, "md": 3}, gap=6):
+                with Column(gap=1):
+                    Text("What if the bar moved?", css_class="font-semibold")
+                    Muted("{{ d.count }} of {{ d.total }} states and territories pass both cut-offs.")
+                for key, words in (("cut_finding", "Finding"), ("cut_curing", "Curing")):
+                    with Column(gap=2):
+                        Text(f"{words} cut-off: {{{{ {key} }}}}%")
+                        Slider(name=key, min=70, max=100, step=1, value=start[key], on_change=refresh, aria_label=f"{words} cut-off")
+        with Tabs(value="well"):
+            with Tab("Who is doing well?", value="well"), Grid(columns={"default": 1, "lg": 2}, gap=4):
+                with Card():
+                    with CardHeader():
+                        CardTitle("Finding and curing, together")
+                        CardDescription("The green corner passes both cut-offs. Blue is your state, grey its peers, white the rest. Point at a dot for its name.")
+                    with CardContent():
+                        Svg("{{ d.map }}", width="100%")
+                with Card():
+                    with CardHeader():
+                        CardTitle("All states and territories")
+                        CardDescription("Click a row to look at that state.")
+                    with CardContent():
+                        DataTable(
+                            columns=[
+                                DataTableColumn(key="name", header="State", sortable=True), DataTableColumn(key="finding", header="Finding %", sortable=True, align="right"),
+                                DataTableColumn(key="curing", header="Curing %", sortable=True, align="right"), DataTableColumn(key="score", header="Score", sortable=True, align="right"),
+                            ],
+                            rows="{{ d.table }}", search=True, search_placeholder="Search states", paginated=True, page_size=8,
+                            on_row_click=[SetState("state", "{{ $event.state }}"), refresh],
+                        )
+            with Tab("Where is our gap?", value="gap"), Grid(columns={"default": 1, "lg": 2}, gap=4):
+                with Card():
+                    with CardHeader():
+                        CardTitle("{{ d.state }} against its peers")
+                        CardDescription("Percent. A missing bar means the report has no figure.")
+                    with CardContent():
+                        BarChart(data="{{ d.bars }}", x_axis="name", horizontal=True, height=380, bar_radius=4, show_legend=True,
+                                 series=[ChartSeries(data_key="mine", label="Selected state", color=BLUE), ChartSeries(data_key="peers", label="Peer median", color=ORANGE)])
+                with Card():
+                    with CardHeader():
+                        CardTitle("Where patients are missed or lost")
+                        CardDescription("This shows where the gap is, not what caused it.")
+                    with CardContent(), Column(gap=4):
+                        DataTable(columns=[DataTableColumn(key="part", header=""), DataTableColumn(key="mine", header="State", align="right"), DataTableColumn(key="peers", header="Peer median", align="right")], rows="{{ d.parts }}")
+                        Text("Patients short of target: {{ d.short.public | number }} in the public sector, {{ d.short.private | number }} in the private sector.")
+                        with ForEach("d.notes"):
+                            Muted("{{ $item }}")
+            with Tab("What can we borrow?", value="borrow"), Column(gap=4):
+                with Grid(columns={"default": 1, "lg": 2}, gap=4):
+                    _borrow("notification", "Finding patients")
+                    _borrow("treatment_success", "Curing patients")
+                _studies(session["studies"])
+            with Tab("Did it make a difference?", value="difference"), Column(gap=6):
+                with Grid(columns={"default": 1, "lg": 2}, gap=4):
+                    for key, title in (("notification", "Finding patients"), ("treatment_success", "Curing patients")):
+                        with Card():
+                            with CardHeader():
+                                CardTitle(title)
+                                CardDescription(f"{{{{ d.trends.{key}.reading }}}}")
+                            with CardContent(), Column(gap=2):
+                                Svg(f"{{{{ d.trends.{key}.drawing }}}}", width="100%")
+                                Text(f"{{{{ d.trends.{key}.summary }}}}")
+                                with If(f"d.trends.{key}.caution"):
+                                    Badge(f"{{{{ d.trends.{key}.caution }}}}", variant="warning")
+                _log(f"{base}/decisions", session["can_write"])
+    return app

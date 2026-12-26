@@ -104,6 +104,17 @@
 
   <main id="view-agent" role="tabpanel" aria-labelledby="tab-agent" hidden>
     <section>
+      <strong>TB review tools</strong> <span id="ag-srv-status" class="small muted" role="status">Not connected</span>
+      <div class="row">
+        <input id="ag-srv-key" type="password" placeholder="Access key (lead or viewer)" autocomplete="off" aria-label="Access key for the TB review server">
+        <button id="ag-srv-connect" type="button">Connect</button>
+        <button id="ag-srv-off" type="button" hidden>Disconnect</button>
+      </div>
+      <details id="ag-srv-box" hidden><summary class="small">What the server offers</summary><ul id="ag-srv-tools" class="small"></ul></details>
+      <div class="row"><button id="ag-srv-sample" type="button" hidden>Use the example question</button></div>
+      <p class="muted small">Optional. Start mcp-server on this computer first. A lead key can change the decision log after you approve; a viewer key can only read.</p>
+    </section>
+    <section>
       <label>Action items from Meeting Ledger (use its Copy button)
         <textarea id="ag-items" rows="6" placeholder="[ ] Ravi: Send the volunteer list (due Fri 18 Dec) · Camp review, 14 Dec"></textarea>
       </label>
@@ -123,7 +134,7 @@
         <button id="ag-stop" type="button" hidden>Stop</button>
         <span id="ag-status" class="muted" role="status"></span>
       </div>
-      <p class="muted small">Your question and the items the agent looks up are sent to the model above. Phone numbers, emails, Aadhaar and PAN are masked first.</p>
+      <p class="muted small">Your question and the items the agent looks up are sent to the model above. Phone numbers, emails, Aadhaar and PAN are masked first. With the TB review tools connected, what those tools return goes to the model too.</p>
     </section>
     <section id="ag-chain-box" hidden>
       <strong>Reasoning chain</strong>
@@ -156,6 +167,7 @@
   <script src="../src/jsonview.js"></script>
   <script src="../src/actions.js"></script>
   <script src="../src/agent-tools.js"></script>
+  <script src="../src/mcp-client.js"></script>
   <script src="../src/agent.js"></script>
   <script src="../src/samples.js"></script>
   <script src="../src/reminders.js"></script>
