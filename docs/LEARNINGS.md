@@ -35,6 +35,8 @@ Then I asked how a decision becomes action (0.5.0). The agent now challenges a w
 
 My own rule for silent districts is now in the code (0.5.1): remind once, and if there is still no reply, call. The server works out the next step from the dates and the counts, so the agent repeats my rule and does not invent one.
 
+The first real run of the full loop used all the needed tools from one prompt. It also added an instruction to the memo that I had not decided (immediate referral), and the tone check called it polite. Now the agent may only suggest extra actions, and the tone check flags orders (0.5.2).
+
 What the data said about Karnataka in 2023: finding 81.9% (8,138 patients short of the cut-off) and curing 84.6% (only 339 short). Deaths, 6.7% against 3.8% for similar states, explain more of the curing gap than patients who stop treatment.
 
 **Reflection.** _To be written by me after the first real run._

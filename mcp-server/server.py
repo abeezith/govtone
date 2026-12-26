@@ -196,7 +196,7 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
     @mcp.tool(annotations=REPLACE)
     def draft_memo(
         decision_id: Annotated[str, Field(description="Id of the logged decision, for example 'D1'.")],
-        instructions: Annotated[list[str], Field(description="One to four actions for District TB Officers. Each is one polite, plain sentence with one action that carries out the decision. Add no targets, figures or dates.")],
+        instructions: Annotated[list[str], Field(description="One to four actions for District TB Officers. Each is one polite, plain sentence with one action that carries out the decision and nothing more. Add no new actions, targets, figures or dates.")],
         early_sign: Annotated[str, Field(description="One thing each district can report within weeks, for example 'Share of new patients checked for high risk on the first day, in percent'.")],
         report_by: Annotated[str, Field(description="When districts report, as YYYY-MM-DD. Use the user's date. If they gave none, do not call this tool; ask them.")],
     ) -> dict:

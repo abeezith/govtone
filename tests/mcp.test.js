@@ -109,5 +109,6 @@ test('the approval card points out numbers and dates the user never gave', () =>
 test('the tone check flags harsh instructions to officials and passes polite ones', () => {
   const { toneNotes } = require('../src/agent-tools.js');
   assert.match(toneNotes(['You must do this immediately.']).join(' '), /You must.*immediately/);
+  assert.match(toneNotes(['Ensure immediate referral of high-risk patients.']).join(' '), /immediate.*read as orders/);
   assert.deepEqual(toneNotes(['Please check every new patient for high risk on the first day.']), []);
 });
