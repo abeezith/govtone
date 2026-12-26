@@ -185,8 +185,10 @@
       const words = wordsIn(text);
       const added = [...new Set(words.filter((w) => !known.has(stem(w))))];
       const own = numbersIn(text).filter((f) => !numbersIn(question).some((q) => q.value === f.value));
-      const extra = own.filter((f) => !fromTools.has(f.value)).map((f) => f.said);
-      const reported = own.length && !extra.length; // a fact from the tools, not a decision the agent made up
+      // Only the concern reports facts. A figure in an instruction, a goal or a date must come from the user, even if some study holds it too.
+      const reports = key === 'concern';
+      const extra = own.filter((f) => !reports || !fromTools.has(f.value)).map((f) => f.said);
+      const reported = reports && own.length && !extra.length; // a fact from the tools, not a decision the agent made up
       const stems = new Set(words.map(stem));
       const overlap = (s) => wordsIn(s).filter((w) => stems.has(stem(w))).length;
       const best = [...mine].sort((a, b) => overlap(b) - overlap(a))[0] || '';
@@ -221,7 +223,7 @@
       const id = String(args.decision_id).toUpperCase();
       let memo;
       for (const e of results(events)) for (const o of objects(e.result)) if (!out.about && o.id === id && o.decision) { out.about = `${id}: ${o.state}. ${o.decision}`; memo = o.memo; }
-      if (!out.about) out.about = `${id}: the agent has not read this decision, so its text can't be shown.`;
+      if (!out.about) out.about = `${id}: there is no such decision in the log.`;
       if (name === 'draft_memo') {
         const refused = [...events].reverse().find((e) => e.type === 'tool' && e.name === 'log_decision');
         const twin = refused && !refused.ok && /already in the log as (D\d+)/.exec(refused.result.error);
@@ -252,6 +254,7 @@
       const id = done && done.ok && (done.result.decision_id || done.result.id || (done.result.deleted && done.result.deleted.id));
       if (!done || /not known whether/.test(error)) out.push({ ok: false, text: `Not known if saved: ${what}. The connection broke or the run was stopped. Check the review page.` });
       else if (error) out.push({ ok: false, text: `Not saved: ${what}. ${error.split(/(?<=\.)\s/)[0]}` });
+      else if (e.name === 'delete_decision') out.push({ ok: true, text: `Deleted: decision ${id}.` });
       else out.push({ ok: true, text: `Saved: ${what}${id ? ` ${id}` : ''}.` });
     });
     return out;
@@ -283,12 +286,26 @@
    * Runs one tool call on a connected MCP server. A tool that changes data runs only after the user approves it.
    * ctx: { question, confirmChange(tool, args, names of values the user never gave) -> true when the user agreed, onApproval(name, approved), signal }
    */
+  /** Quoted titles in the answer that no tool returned word for word, for example a study title with one word changed. */
+  function wrongTitles(answer, question, events) {
+    const plain = (t) => t.toLowerCase().replace(/[^\p{L}\p{M}\d]+/gu, ' ').trim();
+    const strings = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(strings) : []);
+    const known = plain([question, ...results(events).flatMap((e) => strings(e.result))].join(' | '));
+    return [...answer.matchAll(/["“]([^"“”\n]{25,})["”]/g)].map((m) => m[1].trim()).filter((t) => !known.includes(plain(t)));
+  }
+
   async function runRemote(server, name, args, ctx) {
     const tool = server.tools.find((t) => t.name === name);
     const errors = Schema.checkAgainst(args, tool.input_schema);
     if (errors.length) return { ok: false, result: { error: `The input does not match the schema for ${name}: ${errors.join('; ')}. Fix this and call the tool again.` } };
     if (!tool.readOnly) {
-      const approved = await ctx.confirmChange(tool, args, { rows: compare(args, ctx.question || '', ctx.events), ...background(name, args, ctx.events || []) });
+      let events = ctx.events || [];
+      const reader = args.decision_id && server.tools.find((t) => t.name === 'list_decisions' && t.readOnly);
+      if (reader) { // The person must see what an id stands for, also when the agent never looked it up.
+        const now = await server.call(reader.name, {}, ctx.signal);
+        if (now.ok) events = [...events.filter((e) => e.name !== reader.name), { type: 'tool', name: reader.name, args: {}, ...now }];
+      }
+      const approved = await ctx.confirmChange(tool, args, { rows: compare(args, ctx.question || '', events), ...background(name, args, events) });
       ctx.onApproval(name, approved);
       if (!approved) return { ok: false, result: { error: 'The user declined this change. Nothing was changed. Do not try it again; carry on without it or ask what they want instead.' } };
     }
@@ -311,7 +328,7 @@
     }
   }
 
-  const api = { TOOLS, run, runRemote, compare, background, checkNumbers, changes, toneNotes };
+  const api = { TOOLS, run, runRemote, compare, background, checkNumbers, wrongTitles, changes, toneNotes };
   if (isNode) module.exports = api;
   else root.GovToneAgentTools = api;
 })(typeof self !== 'undefined' ? self : this);

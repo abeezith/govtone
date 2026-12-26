@@ -51,8 +51,8 @@ Your final answer: start with the direct answer, in line with the assessment's v
    * opts: { question, actionsText, holidaysText, settings, now, confirmReminder, onEvent(event), onStatus(msg), signal, providers (tests),
    *         server (a connected MCP server, optional), confirmChange(tool, args, { rows, about, challenge }), openPage(url) }
    * Events: { type: 'approval', n, name, approved } | { type: 'query', n, turns } | { type: 'reply', n, thinking, text, calls, usage, model, latencyMs }
-   *       | { type: 'tool', n, name, args, ok, result } | { type: 'final', text, numbers: { checked, missing } }
-   * Returns { answer, numbers, events, history, model }.
+   *       | { type: 'tool', n, name, args, ok, result } | { type: 'final', text, numbers: { checked, missing }, titles: [quoted titles no tool returned] }
+   * Returns { answer, numbers, titles, events, history, model }.
    */
   async function run(opts) {
     const { settings } = opts;
@@ -102,8 +102,9 @@ Your final answer: start with the direct answer, in line with the assessment's v
         if (!reply.text) throw new Error('The model stopped without an answer. Run it again.');
         const answer = Guards.unmask(reply.text, map);
         const numbers = Tools.checkNumbers(reply.text, `${question}\n${Actions.iso(now)}`, events);
-        emit({ type: 'final', text: reply.text, numbers });
-        return { answer, numbers, question, items, events, history, model: reply.model };
+        const titles = Tools.wrongTitles(reply.text, question, events);
+        emit({ type: 'final', text: reply.text, numbers, titles });
+        return { answer, numbers, titles, question, items, events, history, model: reply.model };
       }
 
       const results = [];
@@ -129,6 +130,8 @@ Your final answer: start with the direct answer, in line with the assessment's v
     for (const e of events) if (e.type === 'tool') count[e.name] = (count[e.name] || 0) + 1;
     return Object.entries(count).map(([k, v]) => `${k} ×${v}`).join(', ') || 'none';
   }
+
+  const titleLine = (titles) => `Not worded like this in any tool result: ${titles.map((t) => `"${t}"`).join('; ')}. Open the study from the review page for its real title.`;
 
   function numberLine({ checked, missing }) {
     if (!checked) return 'The answer holds no figures.';
@@ -161,6 +164,7 @@ Your final answer: start with the direct answer, in line with the assessment's v
       } else if (e.type === 'final') {
         out.push('## Final result', '', 'The last LLM response above, with no more tool calls.', '');
         if (e.numbers) out.push(`**Number check (by code, not the model):** ${numberLine(e.numbers)}`, '');
+        if (e.titles && e.titles.length) out.push(`**Title check:** ${titleLine(e.titles)}`, '');
       }
     }
     if (error) out.push('## Stopped', '', error, '');
@@ -169,7 +173,7 @@ Your final answer: start with the direct answer, in line with the assessment's v
     return out.join('\n');
   }
 
-  const api = { run, toLog, toolsUsed, numberLine, SYSTEM, SYSTEM_SERVER, MAX_QUERIES, MAX_QUERIES_WITH_SERVER };
+  const api = { run, toLog, toolsUsed, numberLine, titleLine, SYSTEM, SYSTEM_SERVER, MAX_QUERIES, MAX_QUERIES_WITH_SERVER };
   if (isNode) module.exports = api;
   else root.GovToneAgent = api;
 })(typeof self !== 'undefined' ? self : this);

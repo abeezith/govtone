@@ -291,8 +291,8 @@ $('ag-run').addEventListener('click', async () => {
       onEvent: (e) => { events.push(e); $('ag-chain-box').hidden = false; showEvent(e); }
     });
     last = { question: r.question, events };
-    $('ag-answer').replaceChildren(...marked(r.answer, r.numbers.missing));
-    $('ag-numbers').replaceChildren(el('div', GovToneAgent.numberLine(r.numbers), r.numbers.missing.length ? 'warn' : ''));
+    $('ag-answer').replaceChildren(...marked(r.answer, [...r.numbers.missing, ...r.titles]));
+    $('ag-numbers').replaceChildren(el('div', GovToneAgent.numberLine(r.numbers), r.numbers.missing.length ? 'warn' : ''), ...(r.titles.length ? [el('div', GovToneAgent.titleLine(r.titles), 'warn')] : []));
     $('ag-answer-box').hidden = false;
     $('ag-status').textContent = '';
     $('ag-info').textContent = `${r.model} · ${events.filter((e) => e.type === 'reply').length} queries · tools: ${GovToneAgent.toolsUsed(events)}`;

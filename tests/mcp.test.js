@@ -132,9 +132,36 @@ test('the approval card shows the decision behind an id, and what the challenge 
     { type: 'tool', ok: true, name: 'challenge_decision', args, result: { challenges: ['Too early.'] } }
   ];
   assert.equal(background('delete_decision', { decision_id: 'd1' }, events).about, 'D1: Goa. Train staff.');
-  assert.match(background('delete_decision', { decision_id: 'D7' }, events).about, /has not read/);
+  assert.match(background('delete_decision', { decision_id: 'D7' }, events).about, /no such decision/);
   assert.deepEqual(background('log_decision', args, events).challenge, ['Too early.']);
   assert.match(background('log_decision', { ...args, expected_value: 90 }, events).challenge[0], /did not test/);
+});
+
+test('before an id is approved, the decision is read from the server even if the agent never did', async () => {
+  const { runRemote } = require('../src/agent-tools.js');
+  const calls = [];
+  const server = {
+    tools: [{ name: 'list_decisions', readOnly: true }, { name: 'delete_decision', readOnly: false, input_schema: { type: 'object', properties: { decision_id: { type: 'string' } } } }],
+    call: async (name) => { calls.push(name); return { ok: true, result: name === 'list_decisions' ? { decisions: [{ id: 'D1', state: 'Goa', decision: 'Train staff.' }] } : { deleted: { id: 'D1' } } }; }
+  };
+  let shown;
+  await runRemote(server, 'delete_decision', { decision_id: 'D1' }, { question: 'Delete D1', events: [], confirmChange: async (t, a, c) => { shown = c; return false; }, onApproval: () => {} });
+  assert.equal(shown.about, 'D1: Goa. Train staff.');
+  assert.deepEqual(calls, ['list_decisions']);
+});
+
+test('a figure from a study is still marked when the agent puts it in an instruction', () => {
+  const { compare } = require('../src/agent-tools.js');
+  const events = [{ type: 'tool', ok: true, name: 'search_studies', args: {}, result: { studies: [{ abstract: 'outcomes within the first 7 days' }] } }];
+  assert.ok(compare({ early_sign: 'Share of referred patients seen within 7 days' }, QUESTION, events)[0].added.includes('7'));
+});
+
+test('a quoted study title with a changed word is caught', () => {
+  const { wrongTitles } = require('../src/agent-tools.js');
+  const events = [{ type: 'tool', ok: true, name: 'search_studies', args: {}, result: { studies: [{ title: 'Identifying High-Risk Tuberculosis Cases: Implementation of a Programmatic Screening Tool in Bengaluru.' }] } }];
+  const say = (t) => wrongTitles(`See "${t}" first.`, QUESTION, events);
+  assert.deepEqual(say('Identifying High-Risk Tuberculosis Cases: Implementation of a Programmatic Screening Tool in Bengaluru'), []);
+  assert.equal(say('Identifying High-Form Tuberculosis Cases: Implementation of a Programmatic Screening Tool in Bengaluru').length, 1);
 });
 
 test('what a run changed is read from the tool results, not from the answer', () => {
