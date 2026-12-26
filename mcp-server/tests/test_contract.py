@@ -10,8 +10,11 @@ import pytest
 from starlette.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
+import dashboard
+import insights
 import studies
 from decisions import DecisionError, DecisionLog
+from scoring import CutOffs
 from server import HTTP, create_server
 
 LEAD, VIEWER = "test-lead-key", "test-viewer-key"
@@ -257,6 +260,22 @@ def test_the_page_opens_and_follows_the_cut_offs(lead, http):
     strict, easy = (http.get(f"{url}/data", params={"state": "Karnataka", "finding": f, "curing": 80}).json() for f in (90, 80))
     assert (strict["effective"], easy["effective"]) == (False, True)
     assert http.get("/dashboard/guessed").status_code == 404
+
+
+def test_the_simple_views_work_for_every_state():
+    for state in insights.states():
+        simple = dashboard.page_data(state, CutOffs(), [])["simple"]
+        assert simple["gap_line"] and "<svg" in simple["change_map"] and "nan" not in str(simple).lower(), state
+    gaps = {g["gap"]: g["patients"] for g in insights.gaps_in_patients("Karnataka")}
+    assert list(gaps)[0] == "public_sector_finding" and gaps["died"] == 2224
+
+
+def test_every_practice_has_a_source_a_limit_and_a_gap_it_answers(lead):
+    for p in insights.practices():
+        assert p["gap"] in insights.PARTS and p["limit"] and p["url"].startswith("https://europepmc.org/article/MED/") and p["result"] in dashboard.RESULTS
+    borrow = lead.call("states_to_learn_from", state="Karnataka", indicator="treatment_success")[1]["practices_to_borrow"]
+    assert borrow[0]["place"] == "Tamil Nadu" and any(p["result"] == "no effect" for p in borrow)
+    assert lead.call("show_dashboard", state="Karnataka", headline="Look here.", study_ids=[borrow[0]["id"]])[0] is False
 
 
 def test_the_page_can_do_only_what_its_opener_could(lead, viewer, http, log):

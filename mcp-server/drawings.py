@@ -79,3 +79,128 @@ def slope(state: str, before: float, after: float, like_peers: float, cut_off: f
         last = max(y, last + 15)  # keeps labels off each other
         out.append(_text(xb + 10, last + 4, words, 12, INK if weight == 700 else MUTED, "start", weight))
     return "".join(out) + "</svg>"
+
+
+# ---------- the simple views: one idea in each picture ----------
+def _svg(w: int, h: int, label: str, parts: list[str]) -> str:
+    return f'<svg viewBox="0 0 {w} {h}" width="100%" role="img" aria-label="{escape(label)}" font-family="system-ui, sans-serif">' + "".join(parts) + "</svg>"
+
+
+def gap_bars(gaps: list[dict]) -> str:
+    """Every gap as a number of patients, largest first. One unit, so the bars can be compared."""
+    w, row, most = 540, 62, max([g["patients"] for g in gaps] + [1])
+    out = []
+    for i, g in enumerate(gaps):
+        y, width = i * row, 400 * g["patients"] / most
+        out.append(_text(0, y + 16, g["name"], 14, INK, weight=600) + _text(w, y + 16, f"{g['value']:g}%, similar states {g['peer_median']:g}%", 12, MUTED, "end"))
+        if g["patients"]:
+            out.append(f'<rect x="0" y="{y + 24}" width="{max(width, 3):.1f}" height="20" rx="4" fill="{ORANGE if i == 0 else "#f9b999"}"/>' + _text(max(width, 3) + 8, y + 39, f"{g['patients']:,} patients", 14, INK, weight=700 if i == 0 else 400))
+        else:
+            out.append(_text(0, y + 39, "✓ No gap", 13, "#006c10", weight=600))
+    return _svg(w, max(1, len(gaps)) * row, "Gaps to similar states, in patients", out)
+
+
+def ahead_behind(rows: list[dict]) -> str:
+    """Distance from similar states on each indicator. The middle line is the peer median."""
+    known = sorted((r for r in rows if r["gap_to_peers"] is not None), key=lambda r: r["gap_to_peers"])
+    w, row, top, mid = 540, 34, 26, 320
+    scale = 150 / max([abs(r["gap_to_peers"]) for r in known] + [5])
+    h = top + row * len(known) + 6
+    out = [_text(mid - 8, 14, "◀ Behind", 12, INK, "end", 600), _text(mid + 8, 14, "Ahead ▶", 12, INK, "start", 600)]
+    for i, r in enumerate(known):
+        y, gap = top + i * row, r["gap_to_peers"]
+        width, ahead = abs(gap) * scale, gap > 0
+        out.append(_text(0, y + 18, r["name"], 13, INK))
+        if width:
+            out.append(f'<rect x="{mid if ahead else mid - width:.1f}" y="{y + 5}" width="{width:.1f}" height="18" rx="3" fill="{BLUE if ahead else ORANGE}"/>')
+        out.append(_text(mid + width + 6 if ahead else mid - width - 6, y + 18, f"{gap:+g}" if gap else "level", 12, INK, "start" if ahead else "end"))
+    out.append(f'<line x1="{mid}" x2="{mid}" y1="20" y2="{h}" stroke="{INK}" stroke-width="1.5"/>')
+    return _svg(w, h, "Ahead of or behind similar states", out)
+
+
+def best_strip(state: str, value: float, median: float, others: list[dict], lower_is_better: bool) -> str:
+    """Similar states on one line, for one gap. The best is always on the right."""
+    w, h, left, right, y = 540, 96, 20, 20, 52
+    values = [o["value"] for o in others] + [value]
+    low, high = min(values), max(values)
+    span = (high - low) or 1
+
+    def px(v):
+        share = (v - low) / span
+        return left + (1 - share if lower_is_better else share) * (w - left - right)
+
+    out = [f'<line x1="{left}" x2="{w - right}" y1="{y}" y2="{y}" stroke="{GRID}" stroke-width="3"/>']
+    out.append(f'<line x1="{px(median):.1f}" x2="{px(median):.1f}" y1="{y - 12}" y2="{y + 12}" stroke="{INK}" stroke-width="1.5"/>' + _text(px(median), y + 28, f"middle {median:g}%", 11, MUTED, "middle"))
+    for o in others:
+        out.append(f'<circle cx="{px(o["value"]):.1f}" cy="{y}" r="5" fill="#8a8a8a" stroke="#ffffff" stroke-width="1.5"><title>{escape(o["state"])}: {o["value"]:g}%</title></circle>')
+    best = others[0]
+    out.append(f'<circle cx="{px(best["value"]):.1f}" cy="{y}" r="8" fill="#006c10" stroke="#ffffff" stroke-width="2"/>' + _text(w - 4, y - 18, f"Best: {best['state']} {best['value']:g}%", 13, "#006c10", "end", 700))
+    x = px(value)
+    out.append(f'<circle cx="{x:.1f}" cy="{y}" r="9" fill="{BLUE}" stroke="#ffffff" stroke-width="2"/>')
+    out.append(_text(min(max(x, 60), w - 60), y + 42, f"{state} {value:g}%", 13, INK, "middle", 700))
+    return _svg(w, h, f"{state} among similar states", out)
+
+
+def pair_bars(bars: dict | None) -> str:
+    """Two bars: before and after, or without and with."""
+    if not bars:
+        return ""
+    w, most, out = 300, max(bars["values"]), [_text(0, 12, bars["label"], 12, MUTED)]
+    for i, (name, v) in enumerate(zip(bars["names"], bars["values"])):
+        y = 22 + i * 26
+        out.append(_text(0, y + 14, name, 12, INK) + f'<rect x="72" y="{y}" width="{170 * v / most:.1f}" height="19" rx="3" fill="{BLUE if i else "#b8b8b8"}"/>' + _text(78 + 170 * v / most, y + 14, f"{v:g}%", 12, INK, weight=600))
+    return _svg(w, 78, f"{bars['label']}: {bars['names'][0]} {bars['values'][0]}, {bars['names'][1]} {bars['values'][1]}", out)
+
+
+def change_map(points: list[dict], state: str) -> str:
+    """The same reading as the verdict map, for change. The cross in the middle is what similar states did anyway."""
+    w, h, left, right, top, bottom = 540, 430, 20, 20, 14, 40
+    about = 1  # points each way that read as "about the same"
+    wide, tall = (min(12, max(4, max(abs(p[k]) for p in points) * 1.1)) for k in ("finding", "curing"))
+
+    def px(v):
+        return left + (min(max(v, -wide), wide) + wide) / (2 * wide) * (w - left - right)
+
+    def py(v):
+        return h - bottom - (min(max(v, -tall), tall) + tall) / (2 * tall) * (h - top - bottom)
+
+    out = [f'<rect x="{px(about):.1f}" y="{top}" width="{w - right - px(about):.1f}" height="{py(about) - top:.1f}" fill="#e3f4e6"/>']
+    out.append(f'<rect x="{px(-about):.1f}" y="{top}" width="{px(about) - px(-about):.1f}" height="{h - top - bottom}" fill="#f1f1f1"/>')
+    out.append(f'<rect x="{left}" y="{py(about):.1f}" width="{w - left - right}" height="{py(-about) - py(about):.1f}" fill="#f1f1f1"/>')
+    out.append(f'<line x1="{px(0):.1f}" x2="{px(0):.1f}" y1="{top}" y2="{h - bottom}" stroke="{INK}" stroke-width="1.5" stroke-dasharray="5 4"/><line x1="{left}" x2="{w - right}" y1="{py(0):.1f}" y2="{py(0):.1f}" stroke="{INK}" stroke-width="1.5" stroke-dasharray="5 4"/>')
+    for x, y, words, anchor, colour in ((w - right - 6, top + 16, "Pulled ahead on both", "end", "#006c10"), (left + 6, top + 16, "Pulled ahead on curing only", "start", MUTED),
+                                        (w - right - 6, h - bottom - 8, "Pulled ahead on finding only", "end", MUTED), (left + 6, h - bottom - 8, "Slipped on both", "start", MUTED)):
+        out.append(_text(x, y, words, 12, colour, anchor, 600))
+    for p in sorted(points, key=lambda p: p["state"] == state):
+        mine, x, y = p["state"] == state, px(p["finding"]), py(p["curing"])
+        look = f'fill="{BLUE}" stroke="#ffffff"' if mine else 'fill="#ffffff" stroke="#8a8a8a" stroke-dasharray="2 2"' if p["caution"] else 'fill="#8a8a8a" stroke="#ffffff"'
+        out.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{9 if mine else 5}" {look} stroke-width="1.5"><title>{escape(p["state"])}: finding {p["finding"]:+g}, curing {p["curing"]:+g} points beyond similar states. {escape(p["caution"])}</title></circle>')
+        edge = x > w - 60 and not mine
+        name = _text(x + 13, y + 5, state, 14, INK, "start", 700) if mine else _text(x - 8 if edge else x + 7, y - 4, CODES[p["state"]], 10.5, MUTED, "end" if edge else "start")
+        out.append(name.replace("<text", '<text paint-order="stroke" stroke="#ffffff" stroke-width="3"', 1))
+    out.append(_text(w / 2, h - 20, "Finding: slower than similar states  ◀    ▶  faster", 12, INK, "middle") + _text(w / 2, h - 4, "Up: curing improved faster. Grey band: about the same.", 11, MUTED, "middle"))
+    return _svg(w, h, f"{state} and similar states: change beyond peers", out)
+
+
+def decision_track(d: dict) -> str:
+    """One decision on one line: where it started, where peers were, the goal and, after the review, where it is."""
+    marks = [(d["value_then"], "Start", "#8a8a8a", True), (d["expected_value"], "Goal", "#006c10", True)]
+    if d["peer_median_then"] is not None:
+        marks.append((d["peer_median_then"], "Similar states", ORANGE, False))
+    if d["review"]:
+        marks.append((d["review"]["new_value"], "Now", BLUE, True))
+    if d["value_then"] is None:
+        return ""
+    w, y, left, right = 540, 40, 50, 60
+    low, high = min(m[0] for m in marks), max(m[0] for m in marks)
+    px = lambda v: left + (v - low) / ((high - low) or 1) * (w - left - right)
+    out = [f'<line x1="{left}" x2="{w - right}" y1="{y}" y2="{y}" stroke="{GRID}" stroke-width="4"/>']
+    if d["review"]:
+        out.append(f'<line x1="{px(d["value_then"]):.1f}" x2="{px(d["review"]["new_value"]):.1f}" y1="{y}" y2="{y}" stroke="{BLUE}" stroke-width="4"/>')
+    ends = {"above": -99.0, "below": -99.0}
+    for v, name, colour, above in sorted(marks):
+        side = "above" if above else "below"
+        x = max(px(v), ends[side] + 78)  # keeps labels on one side apart
+        ends[side] = x
+        out.append(f'<circle cx="{px(v):.1f}" cy="{y}" r="7" fill="{colour}" stroke="#ffffff" stroke-width="2"/>' + _text(x, y - 14 if above else y + 24, f"{name} {v:g}%", 12, INK, "middle", 600 if above else 400))
+    return _svg(w, 70, "Progress of this decision", out)

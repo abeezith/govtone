@@ -69,7 +69,8 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
         viewer_key: {"client_id": "viewer", "scopes": ["read"]},
     })
     mcp = FastMCP("tb-review", instructions=INSTRUCTIONS, auth=auth)
-    found: dict[str, dict] = {}  # studies returned by search_studies, so a page can only cite real ones
+    # Studies a page may cite: the practices on file and whatever search_studies returns. Nothing else.
+    found: dict[str, dict] = {p["id"]: p for p in insights.practices()}
     pages: dict[str, dict] = {}  # open dashboards, by unguessable id
 
     # ---------- reading ----------
@@ -93,7 +94,7 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
 
     @mcp.tool(annotations=READ)
     def states_to_learn_from(state: State, indicator: AnyIndicator) -> dict:
-        """What can this state borrow, and from whom? Returns peers that lead now and, for finding and curing, peers that started near this state and then improved more. The second group is often easier to copy."""
+        """What can this state borrow, and from whom? Returns peers that lead now and, for finding and curing, peers that started near this state and then improved more. The second group is often easier to copy. practices_to_borrow says what was tried in India and whether it worked. Recommend a practice that fits the gap, with its limit, and warn about one that had no effect."""
         try:
             return insights.states_to_learn_from(insights.find_state(state), indicator)
         except insights.Unknown as e:
@@ -274,7 +275,7 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
             log.create(state=state, expected_value=float(body.get("expected_value") or 0), **fields)
         except ValueError as e:  # covers wrong JSON, wrong numbers and the log's own refusals
             error = str(e)
-        return JSONResponse({"error": error, "decisions": log.list(state)}, headers=private)
+        return JSONResponse({"error": error, "decisions": dashboard.with_tracks(log.list(state))}, headers=private)
 
     @mcp.custom_route("/dashboard/{page_id}/memo", methods=["POST"])
     async def page_memo(request: Request):
@@ -292,7 +293,7 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
         except ValueError as e:
             error = str(e)
             state = insights.find_state(str(body.get("state"))) if isinstance(body, dict) and body.get("state") in insights.states() else state
-        return JSONResponse({"error": error, "decisions": log.list(state)}, headers=private)
+        return JSONResponse({"error": error, "decisions": dashboard.with_tracks(log.list(state))}, headers=private)
 
     @mcp.custom_route("/dashboard/{page_id}/memo/{decision_id}", methods=["GET"])
     async def memo_page(request: Request):

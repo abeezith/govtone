@@ -6,6 +6,7 @@
 
 "Why" here means where the gap sits, not what caused it. Only the programme head can say what caused it.
 """
+import json
 from datetime import date, timedelta
 from difflib import get_close_matches
 from functools import cache
@@ -150,6 +151,40 @@ def where_the_gap_is(state: str) -> dict:
     }
 
 
+PARTS = {
+    "died": ("treatment_success", "Deaths", "more patients a year die than if the state were level with similar states"), "stopped_treatment": ("treatment_success", "Stopped treatment", "more patients a year stop treatment than if the state were level with similar states"),
+    "public_sector_finding": ("notification", "Not found: public sector", "more patients a year are not found in the public sector than if the state were level with similar states"), "private_sector_finding": ("notification", "Not found: private sector", "more patients a year are not found in the private sector than if the state were level with similar states"),
+}
+
+
+def gaps_in_patients(state: str) -> list[dict]:
+    """Every gap in one unit, largest first: how many more patients a year are missed or lost than if the state were level with similar states."""
+    row = data()[state]
+    private = row["notif_target_private"] or 0
+    size = {"died": row["outcome_cohort"], "stopped_treatment": row["outcome_cohort"], "public_sector_finding": row["notif_target"] - private, "private_sector_finding": private}
+    out = []
+    for p in where_the_gap_is(state)["parts"]:
+        if p["part"] not in PARTS or None in (p["value"], p["peer_median"]):
+            continue
+        indicator, name, words = PARTS[p["part"]]
+        behind = p["value"] - p["peer_median"] if indicator == "treatment_success" else p["peer_median"] - p["value"]
+        out.append({"gap": p["part"], "indicator": indicator, "name": name, "words": words, "value": p["value"], "peer_median": p["peer_median"], "patients": max(0, round(behind / 100 * size[p["part"]]))})
+    return sorted(out, key=lambda g: -g["patients"])
+
+
+@cache
+def practices() -> tuple[dict, ...]:
+    """What Indian programmes tried and what happened, read from the published abstracts. Kept by hand in data/practices.json."""
+    rows = json.loads(DATA.with_name("practices.json").read_text(encoding="utf-8"))
+    return tuple({**p, "url": f"https://europepmc.org/article/{p['id'].replace(':', '/')}"} for p in rows)
+
+
+def best_at(state: str, gap: str) -> list[dict]:
+    """Peers with the best figure on one gap, not on the indicator as a whole."""
+    found = [(p["value"], s) for s in peers(state) for p in where_the_gap_is(s)["parts"] if p["part"] == gap and p["value"] is not None]
+    return [{"state": s, "value": v} for v, s in sorted(found, reverse=PARTS[gap][0] == "notification")]
+
+
 def compare_states(indicator: str, among: list[str] | None = None) -> list[dict]:
     """States ranked on one indicator, best first. States with no published value are left out."""
     ranked = sorted(((v, s) for s in among or states() if (v := value(s, indicator)) is not None), reverse=True)
@@ -196,6 +231,7 @@ def states_to_learn_from(state: str, indicator: str, count: int = 3) -> dict:
         start = value(state, indicator, YEAR_BEFORE)
         moved = [c for p in peers(state) if abs(value(p, indicator, YEAR_BEFORE) - start) <= 4 and "caution" not in (c := change(p, indicator)) and c["change"] > change(state, indicator)["change"]]
         out["started_near_and_improved"] = sorted(moved, key=lambda c: -c["change"])[:count]
+    out["practices_to_borrow"] = [{k: p[k] for k in ("gap", "place", "what", "finding", "limit", "result", "id")} for g in gaps_in_patients(state) if g["indicator"] == indicator for p in practices() if p["gap"] == g["gap"]]
     if not group:
         out["note"] = f"{state} already leads its peer group on this indicator."
     return out

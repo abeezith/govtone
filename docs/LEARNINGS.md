@@ -25,7 +25,7 @@ The newest entry goes at the top.
 | 8 | HTTP on this computer, not stdio | The agent lives in Chrome, which can't start a program |
 | 9 | The page asks the server again when a slider moves | One set of rules, so the page and the agent can't disagree |
 
-**Result.** Twelve tools, 43 server tests and 9 new extension tests. A run in Chromium with a scripted model went through assess, learn, search, approve, log and open page; with a viewer key the same run was refused at the log step and still finished. Real runs: [first](logs/4-tb-review-decision-to-memo.md), [lead key](logs/5-tb-review-lead.md), [viewer key refused](logs/6-tb-review-viewer-refused.md). _To add: the video link._
+**Result.** Twelve tools, 45 server tests and 9 new extension tests. A run in Chromium with a scripted model went through assess, learn, search, approve, log and open page; with a viewer key the same run was refused at the log step and still finished. Real runs: [first](logs/4-tb-review-decision-to-memo.md), [lead key](logs/5-tb-review-lead.md), [viewer key refused](logs/6-tb-review-viewer-refused.md). _To add: the video link._
 
 The first run on real Gemini 3.5 Flash-Lite (26 Dec) used five tools in four queries and got every figure right. It also showed three weak spots. It never mentioned deaths, the largest curing gap. It settled for one loosely related study. It added words of its own to my reason. The fix was mostly in the tools, not the prompt: the assessment now names the gap in a sentence, a thin search says to look again, and the field descriptions ask for my words only (0.4.1).
 
@@ -40,6 +40,8 @@ The first real run of the full loop used all the needed tools from one prompt. I
 The tone check then flagged "immediate" as harsh. National TB guidance uses that very word for referring a patient with warning signs, so the check was wrong and I had it changed (0.5.3). A style rule must never soften a clinical instruction. I also made the early sign "arrival confirmed" and not "referral made", because a referral on paper helps no patient.
 
 The agent still wrote "patients checked" in the memo. It had copied the example in the tool's description, not my words. I removed the example (0.5.4). To a model, an example is an instruction. In the viewer run three searches found nothing, because every word had to match, so the server now widens a thin search itself and marks loose matches.
+
+Then I asked for pages that read as fast as the 2 by 2 map (0.6.0). What worked was one question, one picture and one unit: every gap is now a number of patients. Borrowing also changed. "Learn from Andhra Pradesh" is not something a district can do, but "check every adult for severe illness at diagnosis, as Tamil Nadu did" is.
 
 What the data said about Karnataka in 2023: finding 81.9% (8,138 patients short of the cut-off) and curing 84.6% (only 339 short). Deaths, 6.7% against 3.8% for similar states, explain more of the curing gap than patients who stop treatment.
 
