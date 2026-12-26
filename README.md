@@ -26,6 +26,8 @@ Personal project built while learning in the EAG course. Same approach as Redact
 5. **Agentic Flow** (the "Agentic Flow" tab): one agent loop, two sections. Each keeps its own question, run and answer, and gives the agent only its own tools.
    - **Decision Making** (Assignment 4): connect the [TB review server](mcp-server/README.md), ask whether the approach works, borrow a practice, log a decision and draft the memo.
    - **Follow-up** (Assignment 3): paste action items from Meeting Ledger, ask what is overdue, and get a polite nudge. See below.
+   - **How they connect:** after a decision or memo is saved, its items appear in Follow-up with owners and dates. "Add from the decision log" brings them back on any later day. One click drafts the email to the districts, or the reminder to silent ones, in Tone check, where the rewrite uses NVC and the usual checks. "Immediately" is kept when it is about referring a patient. GovTone sends nothing itself.
+   - The panel makes this link in code (`src/handoff.js`), from the log's own words and figures. The model is used only for the rewrite and the nudge.
 
 ## Follow-up (Agentic Flow tab)
 

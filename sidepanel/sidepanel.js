@@ -141,7 +141,7 @@ async function runRewrite(piiChoice) {
   $('raw').textContent = ''; $('attempt-log').replaceChildren(); $('stream-stats').textContent = ''; streamT0 = 0;
   try {
     const result = await GovToneEngine.rewrite({
-      text, reader: $('reader').value, length: $('length').value, settings, piiChoice,
+      text, reader: $('reader').value, length: $('length').value, settings, piiChoice, nvc: $('nvc-on').checked,
       onStatus: (m) => { $('rw-status').textContent = m; },
       onRewrite: (t) => { $('result').hidden = false; $('result-title').hidden = false; $('result').value = t; grow($('result')); },
       onRaw: (raw, model, tryNo) => {
@@ -163,7 +163,7 @@ async function runRewrite(piiChoice) {
         $('stream-stats').textContent = `Stream finished: ${chunks} chunks.`;
       }
     });
-    current = { result, settings };
+    current = { result, settings, nvc: $('nvc-on').checked };
     showInputNotes(result.input);
     if (result.mode === 'blocked') { $('rw-status').textContent = result.reasons.map((r) => r.message).join(' '); return; }
     if (result.mode === 'confirm_pii') {
@@ -240,10 +240,10 @@ function showDetails(r) {
 // Re-checks the (possibly edited) rewrite. "Replace in page" stays locked until every check passes.
 function updateGate() {
   if (!current || current.result.mode !== 'model') return;
-  const { result, settings } = current;
+  const { result, settings, nvc } = current;
   const data = { ...result.data, rewrite: $('result').value };
   const g = GovToneGuards.checkOutput(data, $('draft').value, {
-    reader: $('reader').value, length: $('length').value, settings, expectedLanguage: result.expectedLanguage
+    reader: $('reader').value, length: $('length').value, settings, nvc, expectedLanguage: result.expectedLanguage
   });
   const done = $('missing-done');
   const checks = g.checks.map((c) => (c.id === 'missing_inputs' && done && done.checked ? { ...c, ok: true } : c));

@@ -1,5 +1,5 @@
-/* global $, el, grow, GovToneGuards, GovToneActions, GovToneAgent, GovToneReminders, GovToneSamples, GovToneSettings, GovToneMcp */
-// The Agentic Flow tab: one agent, two sections. Decision Making works with the TB review server, Follow-up with a pasted list. Uses $, el and grow from sidepanel.js.
+/* global $, el, grow, GovToneGuards, GovToneActions, GovToneAgent, GovToneReminders, GovToneSamples, GovToneSettings, GovToneMcp, GovToneHandoff, render, runRewrite */
+// The Agentic Flow tab: one agent, two sections. Decision Making works with the TB review server, Follow-up with a pasted list. Uses $, el, grow, render and runRewrite from sidepanel.js.
 'use strict';
 
 function showTab(name) {
@@ -24,7 +24,7 @@ const FLOWS = {
     sent: 'Your question and the items the agent looks up are sent to the model above. Phone numbers, emails, Aadhaar and PAN are masked first.'
   }
 };
-const RUN_BOXES = ['ag-chain-box', 'ag-answer-box', 'ag-log-box'];
+const RUN_BOXES = ['ag-chain-box', 'ag-answer-box', 'ag-next-box', 'ag-log-box'];
 const kept = {}; // what each section last showed
 let flow = 'decide';
 let last = null; // { question, events, error }
@@ -34,7 +34,7 @@ function showFlow(name) {
       last, question: $('ag-question').value, chain: [...$('ag-chain').childNodes], hidden: RUN_BOXES.map((id) => $(id).hidden),
       text: ['ag-answer', 'ag-info', 'ag-status'].map((id) => $(id).textContent)
     };
-    const k = kept[name] || { last: null, question: '', chain: [], hidden: [true, true, true], text: ['', '', ''] };
+    const k = kept[name] || { last: null, question: '', chain: [], hidden: RUN_BOXES.map(() => true), text: ['', '', ''] };
     last = k.last;
     $('ag-question').value = k.question;
     $('ag-chain').replaceChildren(...k.chain);
@@ -115,6 +115,69 @@ $('ag-srv-sample').addEventListener('click', () => {
   $('ag-question').value = SERVER_QUESTION;
   grow($('ag-question'));
 });
+
+// ---------- from a decision to an email and follow-up items ----------
+async function openDecisions() {
+  if (!server) throw new Error('Connect the TB review tools in Decision Making first.');
+  const r = await server.call('list_decisions', { status: 'open' });
+  if (!r.ok) throw new Error(r.result.error);
+  return r.result.decisions;
+}
+// The email opens in Tone check, where GovTone's NVC rewrite and its checks run. Nothing is sent to anyone.
+async function openEmail(shown) {
+  // The memo may have been edited on the review page since this button was drawn, so read the log again.
+  const d = (await openDecisions().catch(() => [])).find((x) => x.id === shown.id) || shown;
+  showTab('tone');
+  $('draft').value = GovToneHandoff.emailDraft(d);
+  $('reader').value = 'official';
+  $('length').value = 'medium';
+  $('nvc-on').checked = true;
+  grow($('draft'));
+  render();
+  runRewrite();
+}
+function showEmails(box, decisions) {
+  const words = { cover: 'Draft the email to districts', reminder: 'Draft the reminder email' };
+  box.replaceChildren(...decisions.filter(GovToneHandoff.emailKind).map((d) => {
+    const b = el('button', `${words[GovToneHandoff.emailKind(d)]} (${d.id})`);
+    b.type = 'button';
+    b.title = 'Opens in Tone check and rewrites it with NVC, using the model above.';
+    b.addEventListener('click', () => openEmail(d));
+    return b;
+  }));
+}
+function addFollowUps(decisions) {
+  $('ag-items').value = GovToneHandoff.mergeItems($('ag-items').value, decisions);
+  showEmails($('ag-log-emails'), decisions);
+  grow($('ag-items'));
+  showParsed();
+}
+$('ag-from-log').addEventListener('click', async () => {
+  const say = (t) => { $('ag-from-log-status').textContent = t; };
+  try {
+    const decisions = await openDecisions();
+    addFollowUps(decisions);
+    say(decisions.length ? `Added ${decisions.map((d) => d.id).join(', ')}.` : 'The log has no open decisions.');
+  } catch (e) { say(e.message); }
+});
+$('ag-next-follow').addEventListener('click', () => $('flow-follow').click());
+/** After a run that saved a decision or memo: put its items in Follow-up and offer the email. */
+async function carryOut(events) {
+  const ids = new Set(events.filter((e) => e.type === 'tool' && e.ok && ['log_decision', 'draft_memo'].includes(e.name)).map((e) => e.result.decision_id || e.result.id));
+  if (!ids.size) return;
+  try {
+    const decisions = (await openDecisions()).filter((d) => ids.has(d.id));
+    if (!decisions.length) return;
+    addFollowUps(decisions);
+    const n = GovToneHandoff.followUps(decisions).length;
+    $('ag-next-text').textContent = `${n} item${n === 1 ? ' is' : 's are'} now in Follow-up.${decisions.some((d) => d.memo) ? ' Approve the memo on the review page before you send the email.' : ''}`;
+    showEmails($('ag-next-emails'), decisions);
+  } catch (e) {
+    $('ag-next-emails').replaceChildren();
+    $('ag-next-text').textContent = `The decision is saved, but its follow-up items could not be read. ${e.message}`;
+  }
+  $('ag-next-box').hidden = false;
+}
 
 // ---------- the reasoning chain ----------
 const pretty = (v) => JSON.stringify(v, null, 2);
@@ -211,6 +274,7 @@ $('ag-run').addEventListener('click', async () => {
     // Personal data stays out of the log here too. A failed run can still be worth keeping.
     last = { question: GovToneGuards.maskPII(question).text, events, error: msg };
   } finally {
+    if (deciding) await carryOut(events);
     $('ag-log-box').hidden = !events.length;
     for (const id of ['ag-run', 'flow-decide', 'flow-follow']) $(id).disabled = false;
     $('ag-stop').hidden = true;

@@ -47,6 +47,8 @@ But a clear recommendation is not a prescription. One size does not fit all, so 
 
 The panel had the same problem of one size for all: one "Follow-up agent" tab held two different jobs. In 0.6.2 the tab is called Agentic Flow, with a Decision Making section and a Follow-up section. The agent loop is shared, but each section gives the agent only its own tools, so there is less for the user and the model to mix up.
 
+Separate did not have to mean unconnected. In 0.7.0 a saved decision puts its own items in Follow-up, and one click drafts the email to districts with GovTone's NVC rewrite from Assignments 1 and 2. The link is plain code, because copying a date or a figure needs no judgement and a model could get it wrong. Joining them also exposed a real conflict: GovTone's tone rule wanted to soften "refer immediately", which could delay care. Now that sentence is protected in code, and a rewrite that drops the word is sent back.
+
 What the data said about Karnataka in 2023: finding 81.9% (8,138 patients short of the cut-off) and curing 84.6% (only 339 short). Deaths, 6.7% against 3.8% for similar states, explain more of the curing gap than patients who stop treatment.
 
 **Reflection.** _To be written by me after the first real run._
