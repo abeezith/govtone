@@ -119,7 +119,9 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
         except studies.StudySearchError as e:
             raise ToolError(str(e)) from None
         found.update({s["id"]: s for s in results})
-        hint = {} if len(results) >= min(3, limit) else {"hint": f"Only {len(results)} found, which is thin evidence. Search once more with fewer words{'' if place.lower() == 'india' else chr(32) + 'and place India'} before you pick studies."}
+        hint = {} if len(results) >= min(3, limit) else {"hint": f"Only {len(results)} found, which is thin evidence. Search once more with one or two words{'' if place.lower() == 'india' else ' and place India'} before you pick studies."}
+        if any(s.get("loose_match") for s in results):
+            hint["note"] = "Studies marked loose_match share only some of the words. Use one only if its title fits the question, and tell the user it is loosely related."
         return {"topic": topic, "place": place, "count": len(results), "studies": results, **hint}
 
     @mcp.tool(annotations=READ)
@@ -196,8 +198,8 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
     @mcp.tool(annotations=REPLACE)
     def draft_memo(
         decision_id: Annotated[str, Field(description="Id of the logged decision, for example 'D1'.")],
-        instructions: Annotated[list[str], Field(description="One to four actions for District TB Officers. Each is one polite, plain sentence with one action that carries out the decision and nothing more. Add no new actions, targets, figures or dates.")],
-        early_sign: Annotated[str, Field(description="One thing each district can report within weeks, for example 'Share of new patients checked for high risk on the first day, in percent'.")],
+        instructions: Annotated[list[str], Field(description="One to four actions for District TB Officers. Each is one polite, plain sentence, as close to the user's words as you can, with one action that carries out the decision and nothing more. Add no new actions, targets, figures or dates.")],
+        early_sign: Annotated[str, Field(description="One thing each district can report within weeks, in percent. If the user said what districts report, use exactly that. Otherwise pick the result the patients need, not the activity.")],
         report_by: Annotated[str, Field(description="When districts report, as YYYY-MM-DD. Use the user's date. If they gave none, do not call this tool; ask them.")],
     ) -> dict:
         """Draft a memo from the State Programme Head to all District TB Officers, based on a logged decision. The server adds the figures. It stays a draft until the programme head approves it on the page. Changes a file, so the user is asked to approve first."""

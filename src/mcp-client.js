@@ -37,7 +37,7 @@
       return msg.result;
     }
 
-    const hello = await send('initialize', { protocolVersion: VERSION, capabilities: {}, clientInfo: { name: 'govtone', version: '0.5.3' } });
+    const hello = await send('initialize', { protocolVersion: VERSION, capabilities: {}, clientInfo: { name: 'govtone', version: '0.5.4' } });
     const { tools } = await send('tools/list', {});
 
     const list = tools.map((t) => ({

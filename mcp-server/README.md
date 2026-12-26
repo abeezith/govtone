@@ -32,7 +32,7 @@ Figures are published state totals for 2022 and 2023. There is no patient data. 
 - Four tabs, one for each question. The last one compares what happened with where the state would be if it had moved like its peers.
 - A form logs a decision and shows the server's refusal if something is wrong.
 
-Real run on Gemini 3.5 Flash-Lite, 8 queries: [log](../docs/logs/4-tb-review-decision-to-memo.md). In it the agent added an instruction the user had not decided. Version 0.5.2 tells it to suggest such actions, not write them into the memo. The example question above now includes that step, decided by the user and checked against the [national guidance](https://tbcindia.mohfw.gov.in/wp-content/uploads/2025/07/National-Guidance-on-Differential-TB-Care_Final_March-2025-3.pdf) (section 2.3.2 and page 26): refer at once, and track the patient until the facility has seen them.
+Real runs on Gemini 3.5 Flash-Lite: [lead key](../docs/logs/5-tb-review-lead.md) (9 queries, decision and memo saved), [viewer key](../docs/logs/6-tb-review-viewer-refused.md) (the server refuses to save, and the agent finishes the rest), and an [earlier run](../docs/logs/4-tb-review-decision-to-memo.md). In the earlier run the agent added an instruction the user had not decided. Version 0.5.2 tells it to suggest such actions, not write them into the memo. The example question above now includes that step, decided by the user and checked against the [national guidance](https://tbcindia.mohfw.gov.in/wp-content/uploads/2025/07/National-Guidance-on-Differential-TB-Care_Final_March-2025-3.pdf) (section 2.3.2 and page 26): refer at once, and track the patient until the facility has seen them. In the lead run the agent reported "patients checked" where the user had asked for "arrival confirmed". The tool description held an example it had copied, so 0.5.4 removes the example.
 
 ## From decision to action
 
@@ -67,7 +67,7 @@ The first start makes the two keys and saves them in `.env`, which git ignores. 
 python -m pytest tests
 ```
 
-42 tests, no LLM needed. 30 of them check the server's promises over HTTP: the tool list, viewer refusals, wrong keys, the decision file, the memo steps, helpful errors, the study search during an outage, and the page. Latest output: [tests/test-output.txt](tests/test-output.txt). The extension's side is tested in `../tests/mcp.test.js`.
+43 tests, no LLM needed. 31 of them check the server's promises over HTTP: the tool list, viewer refusals, wrong keys, the decision file, the memo steps, helpful errors, the study search during an outage, and the page. Latest output: [tests/test-output.txt](tests/test-output.txt). The extension's side is tested in `../tests/mcp.test.js`.
 
 ## Files
 

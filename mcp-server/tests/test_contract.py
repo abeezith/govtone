@@ -228,8 +228,15 @@ def pretend(*replies):
 def test_study_search_tries_again_after_a_short_outage():
     paper = {"source": "MED", "id": "1", "title": "<i>TB</i> care", "pubYear": "2025", "abstractText": "Text", "journalInfo": {"journal": {"title": "J"}}}
     client = pretend(httpx2.Response(503), httpx2.Response(200, json={"resultList": {"result": [paper]}}))
-    result = asyncio.run(studies.search("private sector", client=client, wait=0))
+    result = asyncio.run(studies.search("private sector", limit=1, client=client, wait=0))
     assert result == [{"id": "MED:1", "title": "TB care", "year": "2025", "journal": "J", "abstract": "Text", "url": "https://europepmc.org/article/MED/1"}]
+
+
+def test_study_search_widens_itself_when_few_match_every_word():
+    paper = lambda i, title="High risk TB patients": {"source": "MED", "id": i, "title": title}
+    answers = [httpx2.Response(200, json={"resultList": {"result": found}}) for found in ([paper("1")], [paper("3", "TB history"), paper("1"), paper("2")])]
+    result = asyncio.run(studies.search("high risk warning signs", client=pretend(*answers), wait=0))
+    assert [(s["id"], s.get("loose_match", False)) for s in result] == [("MED:1", False), ("MED:2", True)]
 
 
 def test_study_search_that_stays_down_tells_the_agent_not_to_make_up_studies():
