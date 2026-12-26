@@ -125,8 +125,12 @@ def test_only_a_person_can_bring_a_deleted_decision_back(lead, viewer, http, log
 def test_sending_the_same_decision_twice_adds_it_once(lead):
     lead.call("log_decision", **DECISION)
     failed, message, _ = lead.call("log_decision", **DECISION)
-    assert failed and "already in the log as D1" in message
-    assert lead.call("list_decisions")[1]["count"] == 1
+    assert failed and "already in the log as D1" in message and "do not say that you logged it" in message
+    longer = {**DECISION, "decision": "Check every new patient for risk on day one, because they are spotted late."}
+    assert "already in the log as D1" in lead.call("log_decision", **longer)[1]
+    assert lead.call("log_decision", **{**longer, "expected_value": 89})[0] is False  # another goal is another decision
+    assert lead.call("log_decision", **{**DECISION, "decision": "Train one nurse in each centre."})[0] is False
+    assert lead.call("list_decisions")[1]["count"] == 3
 
 
 # ---------- from decision to action ----------

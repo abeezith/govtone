@@ -139,9 +139,18 @@ class DecisionLog:
 
     @staticmethod
     def _refuse_twin(book: dict, record: dict) -> None:
-        same = lambda d: (d["status"], d["state"], d["indicator"], d["decision"].lower().rstrip("."))
-        if record["status"] == "open" and (twin := next((d for d in book["decisions"] if same(d) == same(record)), None)):
-            raise DecisionError(f"This decision is already in the log as {twin['id']}. It was not added twice. Use review_decision to record its result.")
+        """Refuses the same open decision, also when it is worded a little longer but has the same goal and review date."""
+        words = lambda d: set(re.findall(r"\w+", d["decision"].lower()))
+        mine = words(record)
+
+        def same(d: dict) -> bool:
+            if (d["status"], d["state"], d["indicator"]) != ("open", record["state"], record["indicator"]):
+                return False
+            theirs, plan = words(d), lambda x: (x["expected_value"], x["review_date"])
+            return mine == theirs or (plan(d) == plan(record) and min(len(mine), len(theirs)) >= 5 and (mine <= theirs or theirs <= mine))
+
+        if record["status"] == "open" and (twin := next((d for d in book["decisions"] if same(d)), None)):
+            raise DecisionError(f"This decision is already in the log as {twin['id']}. Nothing was saved. If the user wants a memo for it, use {twin['id']}. In your answer, say that it was already in the log; do not say that you logged it.")
 
     def create(self, *, state: str, indicator: str, concern: str, likely_reason: str, decision: str, learn_from: str, owner_role: str,
                expected_value: float, review_date: str, today: date | None = None) -> dict:

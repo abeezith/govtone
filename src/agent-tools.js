@@ -150,7 +150,7 @@
 
   const NUMBER = /(?<![\p{L}\d.:_]|[\p{L}\d]-)(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?/gu; // not the 1 in D1 or the 06 in 2027-06-30
   const numbersIn = (text) => (text.match(NUMBER) || []).map((s) => ({ said: s, value: Number(s.replace(/,/g, '')) }));
-  const COMMON = new Set('that this with from they them their there then than have will been were what when which would could should each every more most into over also only and the for are was its our you your not'.split(' '));
+  const COMMON = new Set('please that this with from they them their there then than have will been were what when which would could should each every more most into over also only and the for are was its our you your not'.split(' '));
   // Endings are cut so that "patient" matches "patients" and "confirm" matches "confirmed".
   const stem = (w) => w.toLowerCase().replace(/(?:ing|ed|es|s)$/, '').slice(0, 6);
   const wordsIn = (text) => (text.match(/\p{L}[\p{L}\p{M}'-]*/gu) || []).filter((w) => w.length > 2 && !COMMON.has(w.toLowerCase()));
@@ -219,14 +219,41 @@
     const out = {};
     if (args.decision_id) {
       const id = String(args.decision_id).toUpperCase();
-      for (const e of results(events)) for (const o of objects(e.result)) if (!out.about && o.id === id && o.decision) out.about = `${id}: ${o.state}. ${o.decision}`;
+      let memo;
+      for (const e of results(events)) for (const o of objects(e.result)) if (!out.about && o.id === id && o.decision) { out.about = `${id}: ${o.state}. ${o.decision}`; memo = o.memo; }
       if (!out.about) out.about = `${id}: the agent has not read this decision, so its text can't be shown.`;
+      if (name === 'draft_memo') {
+        const refused = [...events].reverse().find((e) => e.type === 'tool' && e.name === 'log_decision');
+        const twin = refused && !refused.ok && /already in the log as (D\d+)/.exec(refused.result.error);
+        out.cautions = [
+          ...(memo ? [`${id} already has a memo draft. Approving replaces it.`] : []),
+          ...(twin && twin[1] !== id ? [`Your decision is in the log as ${twin[1]}, but this memo is for ${id}.`] : [])
+        ];
+      }
     }
     if (name === 'log_decision') {
       const same = (a) => ['state', 'indicator', 'expected_value', 'review_date'].every((k) => String(a[k]).toLowerCase() === String(args[k]).toLowerCase());
       const tested = results(events).find((e) => e.name === 'challenge_decision' && same(e.args));
       out.challenge = tested ? (tested.result.challenges.length ? tested.result.challenges : ['No concerns found.']) : ['The agent did not test these exact figures first. You can decline and ask it to.'];
     }
+    return out;
+  }
+
+  const CHANGES = { log_decision: 'decision', review_decision: 'review', delete_decision: 'deletion', draft_memo: 'memo draft' };
+  /** What a run really changed, read from the tool results. The agent's own account of it can be wrong. */
+  function changes(events) {
+    const out = [];
+    events.forEach((e, i) => {
+      if (e.type === 'tool' && e.name === 'set_reminder' && e.ok && e.result.set) out.push({ ok: true, text: `Reminder set for ${e.result.for}.` });
+      if (e.type !== 'approval') return;
+      const what = CHANGES[e.name] || e.name;
+      const done = events.slice(i).find((t) => t.type === 'tool' && t.name === e.name);
+      const error = done && !done.ok ? String(done.result.error) : '';
+      const id = done && done.ok && (done.result.decision_id || done.result.id || (done.result.deleted && done.result.deleted.id));
+      if (!done || /not known whether/.test(error)) out.push({ ok: false, text: `Not known if saved: ${what}. The connection broke or the run was stopped. Check the review page.` });
+      else if (error) out.push({ ok: false, text: `Not saved: ${what}. ${error.split(/(?<=\.)\s/)[0]}` });
+      else out.push({ ok: true, text: `Saved: ${what}${id ? ` ${id}` : ''}.` });
+    });
     return out;
   }
 
@@ -284,7 +311,7 @@
     }
   }
 
-  const api = { TOOLS, run, runRemote, compare, background, checkNumbers, toneNotes };
+  const api = { TOOLS, run, runRemote, compare, background, checkNumbers, changes, toneNotes };
   if (isNode) module.exports = api;
   else root.GovToneAgentTools = api;
 })(typeof self !== 'undefined' ? self : this);

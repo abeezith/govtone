@@ -80,7 +80,9 @@ label.inline { flex-direction: row; align-items: center; gap: 6px; white-space: 
 #ag-chain .compare td { white-space: pre-line; } #ag-chain .none { color: var(--muted); font-size: 11px; }
 #ag-chain .about { font-weight: 600; margin-top: 8px; } #ag-chain .point { margin: 2px 0; white-space: pre-line; }
 #ag-chain mark, #ag-answer mark { background: #fedf89; color: inherit; border-radius: 3px; padding: 0 1px; }
+#ag-changes { padding-left: 16px; margin: 4px 0; }
+#ag-changes .no { color: var(--high); font-weight: 600; }
 #ag-numbers { font-size: 12px; color: var(--muted); }
 #ag-srv-key { flex: 1; min-width: 0; }
 #ag-srv-tools { padding-left: 16px; margin: 4px 0; }
-#ag-chain .warn, #ag-numbers.warn { color: var(--high); font-weight: 600; }
+#ag-chain .warn, #ag-numbers .warn { color: var(--high); font-weight: 600; }

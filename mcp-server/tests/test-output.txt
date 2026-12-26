@@ -72,4 +72,4 @@ tests/test_scoring.py::test_block_score_leaves_out_unfair_indicators PASSED [ 96
 tests/test_scoring.py::test_wrong_level_says_what_to_do PASSED           [ 98%]
 tests/test_scoring.py::test_panchayat_criteria PASSED                    [100%]
 
-============================== 66 passed in 5.17s ==============================
+============================== 66 passed in 6.33s ==============================

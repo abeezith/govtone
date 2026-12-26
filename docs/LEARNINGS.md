@@ -25,7 +25,7 @@ The newest entry goes at the top.
 | 8 | HTTP on this computer, not stdio | The agent lives in Chrome, which can't start a program |
 | 9 | The page asks the server again when a slider moves | One set of rules, so the page and the agent can't disagree |
 
-**Result.** Twelve tools, 66 server tests and 80 extension tests. A run in Chromium with a scripted model went through assess, learn, search, approve, log and open page; with a viewer key the same run was refused at the log step and still finished. Real runs: [first](logs/4-tb-review-decision-to-memo.md), [lead key](logs/5-tb-review-lead.md), [viewer key refused](logs/6-tb-review-viewer-refused.md). _To add: the video link._
+**Result.** Twelve tools, 66 server tests and 81 extension tests. A run in Chromium with a scripted model went through assess, learn, search, approve, log and open page; with a viewer key the same run was refused at the log step and still finished. Real runs: [first](logs/4-tb-review-decision-to-memo.md), [lead key](logs/5-tb-review-lead.md), [viewer key refused](logs/6-tb-review-viewer-refused.md). _To add: the video link._
 
 The first run on real Gemini 3.5 Flash-Lite (26 Dec) used five tools in four queries and got every figure right. It also showed three weak spots. It never mentioned deaths, the largest curing gap. It settled for one loosely related study. It added words of its own to my reason. The fix was mostly in the tools, not the prompt: the assessment now names the gap in a sentence, a thin search says to look again, and the field descriptions ask for my words only (0.4.1).
 
@@ -54,6 +54,8 @@ Before submitting I had the server attacked on purpose (0.7.1). The access rules
 I had shared the programme's official TB score early on, and asked if it was used. It was only shown in a note. The verdict used our own score, which leaves out what is not printed, and Karnataka's weak spot was exactly what was missing. So the tool called Karnataka "ahead of peers" when it is 19th of 21 (0.8.0). When an official figure exists, it decides, and my own figure explains. A missing value can flatter you.
 
 The same version closes the two gaps left by the attack run. A model can still word things badly, so the server now writes the top line of the page, and code looks up every figure in the answer. A person can approve too fast, so the approval card shows my words beside the agent's. A check is only worth having if the reader can finish it in seconds.
+
+My next two real runs used the same prompt on 0.7.1 ([log](logs/7-tb-review-old-verdict.md)) and 0.8.0 ([log](logs/8-tb-review-official-score.md)). The verdict changed from "ahead of peers" to "not working and behind", which is the official picture. But both answers said "D8 was logged" when the server had refused it as a duplicate. The number check could not see that, because nothing was wrong with the numbers. In 0.8.1 code reads the tool results and lists what the run really changed, and a decision worded a little differently is caught as the same one. Checking the facts in an answer is not enough. Check its claims about what was done.
 
 What the data said about Karnataka in 2023: finding 81.9% (8,138 patients short of the cut-off) and curing 84.6% (only 339 short). Deaths, 6.7% against 3.8% for similar states, explain more of the curing gap than patients who stop treatment.
 

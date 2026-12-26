@@ -137,6 +137,19 @@ test('the approval card shows the decision behind an id, and what the challenge 
   assert.match(background('log_decision', { ...args, expected_value: 90 }, events).challenge[0], /did not test/);
 });
 
+test('what a run changed is read from the tool results, not from the answer', () => {
+  const { changes, background } = require('../src/agent-tools.js');
+  const tool = (name, ok, result) => [{ type: 'approval', name, approved: true }, { type: 'tool', name, ok, args: {}, result }];
+  const refused = tool('log_decision', false, { error: 'This decision is already in the log as D5. Nothing was saved. More.' });
+  const list = { type: 'tool', name: 'list_decisions', ok: true, args: {}, result: { decisions: [{ id: 'D8', state: 'Karnataka', decision: 'Check.', memo: { status: 'draft' } }] } };
+  assert.deepEqual(changes([...refused, list, ...tool('draft_memo', true, { decision_id: 'D8' })]).map((c) => c.text),
+    ['Not saved: decision. This decision is already in the log as D5.', 'Saved: memo draft D8.']);
+  assert.deepEqual(background('draft_memo', { decision_id: 'D8' }, [...refused, list]).cautions,
+    ['D8 already has a memo draft. Approving replaces it.', 'Your decision is in the log as D5, but this memo is for D8.']);
+  assert.match(changes([{ type: 'approval', name: 'log_decision', approved: true }])[0].text, /^Not known if saved/);
+  assert.match(changes(tool('log_decision', false, { error: 'No answer. It is not known whether the change was saved.' }))[0].text, /^Not known/);
+});
+
 test('code checks every figure in the answer against the tool results', () => {
   const { checkNumbers } = require('../src/agent-tools.js');
   const events = [

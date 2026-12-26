@@ -24,22 +24,22 @@ const FLOWS = {
     sent: 'Your question and the items the agent looks up are sent to the model above. Phone numbers, emails, Aadhaar and PAN are masked first.'
   }
 };
-const RUN_BOXES = ['ag-chain-box', 'ag-answer-box', 'ag-next-box', 'ag-log-box'];
+const RUN_BOXES = ['ag-chain-box', 'ag-changes-box', 'ag-answer-box', 'ag-next-box', 'ag-log-box'];
+const RUN_TEXTS = ['ag-chain', 'ag-changes', 'ag-answer', 'ag-numbers', 'ag-info', 'ag-status'];
 const kept = {}; // what each section last showed
 let flow = 'decide';
 let last = null; // { question, events, error }
 function showFlow(name) {
   if (name !== flow) {
     kept[flow] = {
-      last, question: $('ag-question').value, chain: [...$('ag-chain').childNodes], hidden: RUN_BOXES.map((id) => $(id).hidden),
-      text: ['ag-answer', 'ag-info', 'ag-status'].map((id) => $(id).textContent)
+      last, question: $('ag-question').value, hidden: RUN_BOXES.map((id) => $(id).hidden),
+      nodes: RUN_TEXTS.map((id) => [...$(id).childNodes])
     };
-    const k = kept[name] || { last: null, question: '', chain: [], hidden: RUN_BOXES.map(() => true), text: ['', '', ''] };
+    const k = kept[name] || { last: null, question: '', hidden: RUN_BOXES.map(() => true), nodes: RUN_TEXTS.map(() => []) };
     last = k.last;
     $('ag-question').value = k.question;
-    $('ag-chain').replaceChildren(...k.chain);
     RUN_BOXES.forEach((id, i) => { $(id).hidden = k.hidden[i]; });
-    ['ag-answer', 'ag-info', 'ag-status'].forEach((id, i) => { $(id).textContent = k.text[i]; });
+    RUN_TEXTS.forEach((id, i) => $(id).replaceChildren(...k.nodes[i]));
     flow = name;
   }
   for (const f of Object.keys(FLOWS)) {
@@ -241,9 +241,10 @@ function marked(text, words) {
   const parts = text.split(new RegExp(`(?<![\\p{L}\\d.,])(${any})(?![\\p{L}\\d]|[.,]\\d)`, 'u'));
   return parts.map((p, i) => (i % 2 ? el('mark', p) : document.createTextNode(p)));
 }
-function confirmChange(tool, args, { rows, about, challenge }, signal) {
+function confirmChange(tool, args, { rows, about, cautions = [], challenge }, signal) {
   const details = el('div');
   if (about) details.append(el('div', about, 'about'));
+  details.append(...cautions.map((c) => el('div', `⚠ ${c}`, 'warn')));
   const table = el('table', undefined, 'compare');
   table.append(tr('th', '', 'You said', 'Agent will save'));
   const shown = rows.filter((r) => !(about && r.key === 'decision_id')); // the decision itself stands above the table
@@ -290,9 +291,8 @@ $('ag-run').addEventListener('click', async () => {
       onEvent: (e) => { events.push(e); $('ag-chain-box').hidden = false; showEvent(e); }
     });
     last = { question: r.question, events };
-    $('ag-answer').replaceChildren(...marked(r.answer, r.numbers ? r.numbers.missing : []));
-    $('ag-numbers').textContent = r.numbers ? GovToneAgent.numberLine(r.numbers) : '';
-    $('ag-numbers').className = r.numbers && r.numbers.missing.length ? 'warn' : '';
+    $('ag-answer').replaceChildren(...marked(r.answer, r.numbers.missing));
+    $('ag-numbers').replaceChildren(el('div', GovToneAgent.numberLine(r.numbers), r.numbers.missing.length ? 'warn' : ''));
     $('ag-answer-box').hidden = false;
     $('ag-status').textContent = '';
     $('ag-info').textContent = `${r.model} · ${events.filter((e) => e.type === 'reply').length} queries · tools: ${GovToneAgent.toolsUsed(events)}`;
@@ -302,6 +302,10 @@ $('ag-run').addEventListener('click', async () => {
     // Personal data stays out of the log here too. A failed run can still be worth keeping.
     last = { question: GovToneGuards.maskPII(question).text, events, error: msg };
   } finally {
+    // Read from the tool results, so it is right even when the answer is wrong or never came.
+    const changed = GovToneAgentTools.changes(events);
+    $('ag-changes').replaceChildren(...(changed.length ? changed.map((c) => el('li', c.text, c.ok ? '' : 'no')) : [el('li', 'Nothing.')]));
+    $('ag-changes-box').hidden = !changed.length && !deciding;
     if (deciding) await carryOut(events);
     $('ag-log-box').hidden = !events.length;
     for (const id of ['ag-run', 'flow-decide', 'flow-follow']) $(id).disabled = false;
