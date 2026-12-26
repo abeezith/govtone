@@ -3,20 +3,24 @@
 Run:  python server.py        (http://127.0.0.1:8000/mcp)
 Two access keys are made on the first run and kept in .env: a lead can change the decision log, a viewer can only read.
 """
+import math
 import os
 import secrets
 import sys
 from datetime import date
+from functools import wraps
 from pathlib import Path
 from typing import Annotated, Literal
 
 from dotenv import load_dotenv
 from fastmcp import FastMCP
-from fastmcp.exceptions import ToolError
+from fastmcp.exceptions import NotFoundError, ToolError, ValidationError
 from fastmcp.server.auth import StaticTokenVerifier
 from fastmcp.server.dependencies import get_access_token
+from fastmcp.server.middleware import Middleware
 from fastmcp.tools import ToolResult
 from pydantic import Field
+from pydantic import ValidationError as WrongInput
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse
 
@@ -24,7 +28,7 @@ import dashboard
 import insights
 import memo
 import studies
-from decisions import CLOSED, STATUSES, DecisionError, DecisionLog
+from decisions import CLOSED, STATUSES, DecisionError, DecisionLog, day
 from scoring import CutOffs
 
 HERE = Path(__file__).parent
@@ -63,12 +67,48 @@ def _need_lead(action: str) -> None:
         )
 
 
+class PlainErrors(Middleware):
+    """Turns a wrong call into a sentence that tells the model how to fix it, whichever agent is calling."""
+
+    async def on_call_tool(self, context, call_next):
+        name = context.message.name
+        try:
+            return await call_next(context)
+        except NotFoundError:
+            tools = ", ".join(t.name for t in await context.fastmcp_context.fastmcp.list_tools())
+            raise ToolError(f'There is no tool called "{name[:60]}". Nothing was changed. Use one of: {tools}.') from None
+        except (ValidationError, WrongInput) as e:
+            wrong = e if isinstance(e, WrongInput) else e.__cause__
+            if not isinstance(wrong, WrongInput):
+                raise
+            what = "; ".join(f"{'.'.join(map(str, p['loc'])) or 'input'}: {p['msg']}" for p in wrong.errors(include_input=False, include_url=False)[:8])
+            raise ToolError(f"The input for {name} is wrong. {what}. Nothing was changed. Correct the call and try again. If a value is missing, ask the user; do not make it up.") from None
+
+
+def _closed_file(route):
+    """A page can't show a decision file that is damaged or locked. Say so instead of failing."""
+    @wraps(route)
+    async def safe(request: Request):
+        try:
+            return await route(request)
+        except DecisionError as e:
+            return JSONResponse({"error": str(e)}, 409, {"Cache-Control": "no-store"})
+    return safe
+
+
+async def _body(request: Request) -> dict:
+    body = await request.json()
+    if not isinstance(body, dict):
+        raise ValueError("Send the form as one JSON object.")
+    return body
+
+
 def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
     auth = StaticTokenVerifier({
         lead_key: {"client_id": "lead", "scopes": ["read", "write"]},
         viewer_key: {"client_id": "viewer", "scopes": ["read"]},
     })
-    mcp = FastMCP("tb-review", instructions=INSTRUCTIONS, auth=auth)
+    mcp = FastMCP("tb-review", instructions=INSTRUCTIONS, auth=auth, middleware=[PlainErrors()])
     # Studies a page may cite: the practices on file and whatever search_studies returns. Nothing else.
     found: dict[str, dict] = {p["id"]: p for p in insights.practices()}
     pages: dict[str, dict] = {}  # open dashboards, by unguessable id
@@ -145,7 +185,7 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
     ) -> dict:
         """Test a decision before it is logged: is the goal too small, is a larger gap being missed, is the review too early to show anything? Always call it before log_decision and tell the user what it says. The user decides."""
         try:
-            found_problems = insights.challenge(insights.find_state(state), indicator, expected_value, date.fromisoformat(review_date), date.today())
+            found_problems = insights.challenge(insights.find_state(state), indicator, expected_value, day(review_date), date.today())
         except insights.Unknown as e:
             raise ToolError(str(e)) from None
         except ValueError:
@@ -228,8 +268,13 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
         if unknown:
             raise ToolError(f"These study ids did not come from search_studies: {', '.join(unknown)}. Use ids it returned ({', '.join(list(found)[-8:]) or 'none yet, so call it first'}), or leave study_ids out.")
         page_id = secrets.token_urlsafe(16)
+        while len(pages) >= 100:  # the oldest page closes first, so open pages can't fill the memory
+            pages.pop(next(iter(pages)))
         pages[page_id] = {"state": name, "headline": headline, "studies": [found[i] for i in ids], "can_write": _can_write()}
-        app = dashboard.build(page_id, pages[page_id], log.list(name), f"http://{HOST}:{PORT}")
+        try:
+            app = dashboard.build(page_id, pages[page_id], log.list(name), f"http://{HOST}:{PORT}")
+        except DecisionError as e:
+            raise ToolError(str(e)) from None
         url = f"http://{HOST}:{PORT}/dashboard/{page_id}"
         return ToolResult(content=f"The page is open for the user at {url}. Do not repeat its contents; say in a sentence or two what to look at first.", structured_content=app, meta={"open_url": url})
 
@@ -241,6 +286,7 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
     private = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 
     @mcp.custom_route("/dashboard/{page_id}", methods=["GET"])
+    @_closed_file
     async def page(request: Request):
         session = _page(request)
         if not session:
@@ -249,18 +295,26 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
         return HTMLResponse(app.html(renderer_mode="bundled"), headers=private)
 
     @mcp.custom_route("/dashboard/{page_id}/data", methods=["GET"])
+    @_closed_file
     async def page_data(request: Request):
         if not _page(request):
             return JSONResponse({"error": "This page has closed."}, 404, private)
         try:
             q = request.query_params
+            if not all(math.isfinite(float(q[k])) for k in ("finding", "curing")):
+                raise ValueError("A cut-off must be a number from 0 to 100.")
             cutoffs = CutOffs(notification=min(100, max(0, float(q["finding"]))), treatment_success=min(100, max(0, float(q["curing"]))))
             name = insights.find_state(q["state"])
             return JSONResponse(dashboard.page_data(name, cutoffs, log.list(name)), headers=private)
-        except (KeyError, ValueError) as e:
+        except DecisionError:
+            raise
+        except KeyError as e:
+            return JSONResponse({"error": f"{e.args[0]} is missing."}, 400, private)
+        except ValueError as e:
             return JSONResponse({"error": str(e)}, 400, private)
 
     @mcp.custom_route("/dashboard/{page_id}/decisions", methods=["POST"])
+    @_closed_file
     async def page_decision(request: Request):
         session = _page(request)
         if not session:
@@ -269,15 +323,16 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
             return JSONResponse({"error": "This page was opened with a viewer key, which is read only."}, 403, private)
         state, error = session["state"], ""
         try:
-            body = await request.json()
+            body = await _body(request)
             state = insights.find_state(str(body.get("state", "")))
             fields = {k: str(body.get(k) or "") for k in ("indicator", "concern", "likely_reason", "decision", "learn_from", "owner_role", "review_date")}
             log.create(state=state, expected_value=float(body.get("expected_value") or 0), **fields)
-        except ValueError as e:  # covers wrong JSON, wrong numbers and the log's own refusals
+        except (ValueError, TypeError) as e:  # covers wrong JSON, wrong numbers and the log's own refusals
             error = str(e)
         return JSONResponse({"error": error, "decisions": dashboard.with_tracks(log.list(state))}, headers=private)
 
     @mcp.custom_route("/dashboard/{page_id}/memo", methods=["POST"])
+    @_closed_file
     async def page_memo(request: Request):
         session = _page(request)
         if not session:
@@ -286,16 +341,17 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
             return JSONResponse({"error": "This page was opened with a viewer key, which is read only."}, 403, private)
         state, error, body = session["state"], "", None
         try:
-            body = await request.json()
+            body = await _body(request)
             given = {k: body.get(k) or 0 for k in ("asked", "replied", "confirmed", "sign_value")}
             given |= {"instructions": str(body.get("instructions") or "").splitlines(), "early_sign": str(body.get("early_sign") or ""), "report_by": str(body.get("report_by") or "")}
             state = log.memo_step(str(body.get("id") or ""), str(body.get("step") or ""), **given)["state"]
-        except ValueError as e:
+        except (ValueError, TypeError, OverflowError) as e:
             error = str(e)
-            state = insights.find_state(str(body.get("state"))) if isinstance(body, dict) and body.get("state") in insights.states() else state
+            state = insights.find_state(str(body.get("state"))) if isinstance(body, dict) and str(body.get("state")) in insights.states() else state
         return JSONResponse({"error": error, "decisions": dashboard.with_tracks(log.list(state))}, headers=private)
 
     @mcp.custom_route("/dashboard/{page_id}/memo/{decision_id}", methods=["GET"])
+    @_closed_file
     async def memo_page(request: Request):
         d = next((d for d in log.list() if d["id"] == request.path_params["decision_id"]), None) if _page(request) else None
         if not d or not d.get("memo"):

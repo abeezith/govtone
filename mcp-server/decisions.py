@@ -5,6 +5,7 @@ The server fills in the numbers. The programme head fills in the thinking.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import threading
@@ -24,8 +25,36 @@ class DecisionError(ValueError):
     """A request the log can't accept. The message says what to do next."""
 
 
+def day(text: str) -> date:
+    """Only YYYY-MM-DD. Python also reads 20270630 and 2027-W26-3, which the page and the agent would not."""
+    if not re.fullmatch(r"\d{4}-\d\d-\d\d", text.strip(), re.ASCII):
+        raise ValueError(f'"{text}" is not a date')
+    return date.fromisoformat(text.strip())
+
+
+# What every saved decision must hold. A file that was edited by hand is checked against this before it is used.
+WORDS = ("id", "state", "indicator", "date", "concern", "likely_reason", "decision", "learn_from", "owner_role", "review_date", "status")
+
+
+def _check(book) -> None:
+    """Raises ValueError, KeyError or TypeError when the file is JSON but not a decision log."""
+    if not isinstance(book["next_id"], int):
+        raise TypeError("next_id is not a whole number")
+    for d in book["decisions"]:
+        if not all(isinstance(d[k], str) for k in WORDS) or d["status"] not in STATUSES or d["state"] not in insights.states() or d["indicator"] not in insights.LABELS:
+            raise ValueError(f"{d['id']} has a wrong value")
+        day(d["date"]), day(d["review_date"])
+        numbers = [d["expected_value"], *(d[k] for k in ("value_then", "peer_median_then", "cut_off") if d[k] is not None)]
+        if not all(math.isfinite(n) for n in numbers):
+            raise ValueError(f"{d['id']} has a wrong number")
+        if m := d.get("memo"):
+            if m["status"] not in ("draft", "approved", "sent") or not all(isinstance(i, str) for i in [*m["instructions"], m["early_sign"]]):
+                raise ValueError(f"the memo of {d['id']} has a wrong value")
+            day(m["report_by"])
+
+
 def _text(name: str, value: str, most: int = 400) -> str:
-    value = " ".join(value.split())
+    value = " ".join("".join(c if c.isprintable() else " " for c in value).split())
     if len(value) < 3:
         raise DecisionError(f"{name} is empty. Ask the programme head for it; do not make it up.")
     if len(value) > most:
@@ -68,11 +97,16 @@ class DecisionLog:
             return {"next_id": 1, "decisions": []}
         try:
             book = json.loads(self.path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as e:
-            raise DecisionError(f"The decision file {self.path.name} is damaged (line {e.lineno}). Nothing was changed. Ask the user to fix or rename the file.") from e
+            _check(book)
+        except OSError as e:
+            raise DecisionError(f"The decision file {self.path.name} can't be opened ({type(e).__name__}). Nothing was changed. Ask the user to close other programs that use it, then try once more.") from e
+        except (ValueError, KeyError, TypeError, AttributeError) as e:
+            where = f"line {e.lineno}" if isinstance(e, json.JSONDecodeError) else "it is not a decision log"
+            raise DecisionError(f"The decision file {self.path.name} is damaged ({where}). Nothing was changed. Ask the user to fix or rename the file.") from e
         for d in book["decisions"]:  # Decisions logged before 0.5.0 have no memo or challenges.
             d.setdefault("memo", None)
             d.setdefault("challenges", [])
+            d.setdefault("review", None)
             if d["memo"] and d["memo"].get("replies"):  # 0.5.0 did not count replies apart from starts.
                 d["memo"]["replies"].setdefault("replied", d["memo"]["replies"]["confirmed"])
         return book
@@ -80,8 +114,11 @@ class DecisionLog:
     def _save(self, book: dict) -> None:
         # Write a full copy first, then swap it in: a crash can't leave half a file.
         temporary = self.path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(book, indent=2, ensure_ascii=False), encoding="utf-8")
-        os.replace(temporary, self.path)
+        try:
+            temporary.write_text(json.dumps(book, indent=2, ensure_ascii=False), encoding="utf-8")
+            os.replace(temporary, self.path)
+        except OSError as e:  # On Windows this happens when another program has the file open.
+            raise DecisionError(f"The change was not saved: {self.path.name} can't be written ({type(e).__name__}). Ask the user to close other programs that use it, then try once more.") from e
 
     def _find(self, book: dict, decision_id: str) -> dict:
         for d in book["decisions"]:
@@ -111,7 +148,7 @@ class DecisionLog:
         if not 0 < expected_value <= 150:
             raise DecisionError(f"expected_value is {expected_value}. Send a percentage between 0 and 150.")
         try:
-            due = date.fromisoformat(review_date)
+            due = day(review_date)
         except ValueError:
             raise DecisionError(f'review_date "{review_date}" is not a date. Use YYYY-MM-DD, for example "{today + timedelta(days=90)}".') from None
         if due <= today:
@@ -121,13 +158,13 @@ class DecisionLog:
             "state": state, "indicator": indicator, "date": str(today), "value_then": now, "cut_off": cutoff,
             "peer_median_then": insights.peer_median(state, indicator), "verdict_then": assess(insights.data())[state]["verdict"],
             "concern": _text("concern", concern), "likely_reason": _text("likely_reason", likely_reason), "decision": _text("decision", decision),
-            "learn_from": learn_from, "owner_role": _text("owner_role", owner_role, 80), "expected_value": expected_value, "review_date": review_date,
+            "learn_from": learn_from, "owner_role": _text("owner_role", owner_role, 80), "expected_value": expected_value, "review_date": str(due),
             "challenges": insights.challenge(state, indicator, expected_value, due, today), "status": "open", "review": None, "memo": None,
         }
         with self.lock:
             book = self._load()
             for d in book["decisions"]:
-                if d["status"] == "open" and (d["state"], d["indicator"], d["decision"].lower()) == (state, indicator, record["decision"].lower()):
+                if d["status"] == "open" and (d["state"], d["indicator"], d["decision"].lower().rstrip(".")) == (state, indicator, record["decision"].lower().rstrip(".")):
                     raise DecisionError(f"This decision is already in the log as {d['id']}. It was not added twice. Use review_decision to record its result.")
             record = {"id": f"D{book['next_id']}", **record}
             book["next_id"] += 1
@@ -161,12 +198,12 @@ class DecisionLog:
         if not 1 <= len(steps) <= 4:
             raise DecisionError(f"The memo has {len(steps)} instructions. Send one to four, each a single action.")
         try:
-            due = date.fromisoformat(report_by)
+            due = day(report_by)
         except ValueError:
             raise DecisionError(f'report_by "{report_by}" is not a date. Use YYYY-MM-DD.') from None
         if not today < due <= date.fromisoformat(d["review_date"]):
             raise DecisionError(f"report_by {report_by} must be after today ({today}) and not after the review on {d['review_date']}. Ask the programme head for a date; do not choose one yourself.")
-        return {"instructions": steps, "early_sign": _text("early_sign", early_sign, 160), "report_by": report_by}
+        return {"instructions": steps, "early_sign": _text("early_sign", early_sign, 160), "report_by": str(due)}
 
     def draft_memo(self, decision_id: str, *, instructions: list[str], early_sign: str, report_by: str, today: date | None = None) -> dict:
         today = today or date.today()

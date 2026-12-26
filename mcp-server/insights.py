@@ -46,14 +46,23 @@ def states() -> list[str]:
     return [s for s in data() if s != "INDIA"]
 
 
+# Older names and common short forms.
+OTHER_NAMES = {
+    "orissa": "odisha", "uttaranchal": "uttarakhand", "pondicherry": "puducherry", "j and k": "jammu and kashmir", "new delhi": "delhi", "nct of delhi": "delhi",
+    "daman and diu": "dadra and nagar haveli and daman and diu", "dadra and nagar haveli": "dadra and nagar haveli and daman and diu", "andaman": "andaman and nicobar islands",
+    "up": "uttar pradesh", "mp": "madhya pradesh", "ap": "andhra pradesh", "tn": "tamil nadu", "wb": "west bengal", "hp": "himachal pradesh",
+}
+
+
 def find_state(name: str) -> str:
     by_lower = {s.lower(): s for s in states()}
     key = " ".join(name.replace("&", "and").split()).lower()
+    key = OTHER_NAMES.get(key, key)
     if key in by_lower:
         return by_lower[key]
-    close = get_close_matches(key, by_lower, n=3, cutoff=0.6)
+    close = get_close_matches(key, by_lower, n=3, cutoff=0.75)
     hint = f"Did you mean {' or '.join(by_lower[c] for c in close)}?" if close else f"Known names: {', '.join(states())}."
-    raise Unknown(f'"{name}" is not a state or union territory in the data. {hint} There is no district data yet.')
+    raise Unknown(f'"{name[:60]}" is not a state or union territory in the data. {hint} There is no district data yet.')
 
 
 def find_indicator(name: str, allowed=tuple(LABELS)) -> str:

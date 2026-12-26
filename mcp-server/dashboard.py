@@ -93,6 +93,7 @@ def page_data(state: str, cutoffs: CutOffs, decisions: list[dict]) -> dict:
             "improvers": [{"state": c["state"], "value": f"{c['change']:+.1f}", "detail": f"From {c['before']}% to {c['after']}%" + (f", {c['patients_after'] - c['patients_before']:+,} patients found" if k == "notification" else "")} for c in found.get("started_near_and_improved", [])],
         }
     return {
+        "similar": f"Similar to {state}: the {len(group)} other {report['peer_group'].lower()}, as the national programme groups them. \"Middle\" is their median.",
         "state": state, "verdict": report["verdict"], "action": report["action"], "effective": report["effective"], "peer_group": report["peer_group"].lower(),
         "score": report["score"], "peer_score": report["peer_median_score"], "official": report["official_score"], "notes": report["notes"],
         "finding": report["finding"], "curing": report["curing"],
@@ -408,6 +409,7 @@ def build(session_id: str, session: dict, decisions: list[dict], origin: str) ->
             with Column(gap=1):
                 H1("Is our TB approach working?")
                 Muted(f"{insights.YEAR} figures from the India TB Report. State totals only, no patient data.")
+                Muted("{{ d.similar }}")
             with Select(name="state", value=state, on_change=refresh, aria_label="State", css_class="w-64"):
                 for s in insights.states():
                     SelectOption(s, value=s)

@@ -205,6 +205,72 @@ def test_unknown_id_and_damaged_file(lead, log):
 
 
 # ---------- insight ----------
+@pytest.mark.parametrize("content", [b"[]", b"{}", b"null", b"", b'{"next_id": 2, "decisions": [{}]}', b"\xff\xfe\x00"])
+def test_a_file_that_is_not_a_decision_log_is_reported_and_never_overwritten(lead, http, log, content):
+    _, _, opened = lead.call("show_dashboard", state="Karnataka", headline="Look here.")
+    page = opened["_meta"]["open_url"].split("8000")[1]
+    log.path.write_bytes(content)
+    for tool, given in (("list_decisions", {}), ("log_decision", DECISION), ("show_dashboard", {"state": "Goa", "headline": "Look here."})):
+        failed, text, _ = lead.call(tool, **given)
+        assert failed and "damaged" in text and "Ask the user" in text, tool
+    assert http.get(page).status_code == 409
+    assert log.path.read_bytes() == content
+
+
+def test_a_locked_file_is_explained_and_nothing_is_lost(lead, log, monkeypatch):
+    lead.call("log_decision", **DECISION)
+    before = log.path.read_bytes()
+
+    def locked(*_):
+        raise PermissionError("in use")
+    monkeypatch.setattr("decisions.os.replace", locked)
+    failed, text, _ = lead.call("delete_decision", decision_id="D1")
+    assert failed and "not saved" in text and "close other programs" in text and log.path.read_bytes() == before
+
+
+@pytest.mark.parametrize("tool, given, hint", [
+    ("assess_state", {}, "state: Missing required argument"),
+    ("assess_state", {"state": 5}, "Correct the call and try again"),
+    ("rank_states", {"indicator": "cure"}, "'treatment_success'"),
+    ("log_decision", {**DECISION, "expected_value": "lots"}, "ask the user; do not make it up"),
+    ("drop_all", {}, "Use one of: assess_state"),
+])
+def test_a_wrong_call_gets_a_plain_answer(lead, tool, given, hint):
+    failed, text, _ = lead.call(tool, **given)
+    assert failed and hint in text and "Nothing was changed" in text and "pydantic" not in text
+
+
+def test_forty_callers_at_once_lose_nothing(lead, log):
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(10) as pool:
+        list(pool.map(lambda i: lead.call("log_decision", **{**DECISION, "decision": f"Try step {i}."}), range(40)))
+        same = list(pool.map(lambda _: lead.call("log_decision", **DECISION)[0], range(10)))
+    assert len({d["id"] for d in log.list()}) == 41 and same.count(False) == 1
+
+
+def test_only_plain_dates_are_saved(lead, log):
+    for odd in ("20990630", "2099-W26-3", "30/06/2099"):
+        failed, text, _ = lead.call("log_decision", **{**DECISION, "review_date": odd})
+        assert failed and "YYYY-MM-DD" in text
+    assert log.list() == []
+
+
+def test_old_state_names_work_and_a_city_is_not_matched_to_a_state(lead):
+    assert lead.call("assess_state", state="Orissa")[1]["state"] == "Odisha"
+    failed, text, _ = lead.call("assess_state", state="Bengaluru")
+    assert failed and "Did you mean" not in text
+
+
+def test_the_page_answers_a_broken_form_without_failing(lead, http):
+    page = lead.call("show_dashboard", state="Karnataka", headline="Look here.")[2]["_meta"]["open_url"].split("8000")[1]
+    for body in ("[]", "null", "not json", json.dumps({**DECISION, "expected_value": [1]})):
+        for form in ("decisions", "memo"):
+            r = http.post(f"{page}/{form}", content=body)
+            assert r.status_code == 200 and r.json()["error"], (form, body)
+    assert http.get(f"{page}/data?state=Goa&finding=nan&curing=85").status_code == 400
+    assert http.post(f"{page}/decisions", json=DECISION, headers={"Origin": "https://evil.example"}).status_code == 403
+
+
 def test_a_smaller_target_is_not_mistaken_for_progress(lead):
     _, result, _ = lead.call("check_change", state="Madhya Pradesh", indicator="notification")
     assert result["change"] > 10 and result["patients_after"] < result["patients_before"]

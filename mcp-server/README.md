@@ -4,6 +4,10 @@ An MCP server that helps a state TB programme head answer four questions: who is
 
 Figures are published state totals for 2022 and 2023. There is no patient data. The method, cut-offs and limits are in [SCORING.md](SCORING.md).
 
+![Where is our gap? Every gap is counted in patients](../docs/images/gap.png)
+
+**"Similar states"** are the other states in the same group: 21 large states, 8 small states and 7 union territories, as the national programme grouped them in its 2019 review. Karnataka is compared with the 20 other large states. The comparison uses the median, the middle value, so one very high or low state does not move it. The groups go by size only. They do not adjust for poverty, TB burden or health spending, so a gap is a question to ask and not a verdict on people.
+
 ## Tools
 
 | Tool | What it does | Kind |
@@ -26,6 +30,10 @@ Figures are published state totals for 2022 and 2023. There is no patient data. 
 > Karnataka is my state. Is our TB approach working, and which states should we learn from to cure more patients? Find published studies on what works. Then log this decision for me: check every new patient for warning signs on the day of diagnosis and refer anyone who has one immediately, because I think high-risk patients are spotted late. The State TB Officer owns it, we expect 87% cured, and we review it on 30 June 2027. Draft a memo that asks District TB Officers to do this, to keep each referral open until the hospital confirms it has seen the patient, and to report by 28 February 2027 the share of referred patients whose arrival was confirmed. Finally, open the review page.
 
 ## The Prefab page
+
+| Does a practice fit our situation? | Did it make a difference? |
+|---|---|
+| ![Three questions about the local situation change the draft decision](../docs/images/fit.png) | ![A map of who moved faster than similar states](../docs/images/difference.png) |
 
 - Sliders move the two cut-offs. The server applies the rules again, so the page and the agent never disagree.
 - Pick another state in the list, or click a row in the table.
@@ -56,6 +64,25 @@ The figures are state totals, so the memo goes to all districts. It can't say wh
 - **Only this computer.** The server listens on 127.0.0.1 and turns other websites away. The page has a long random address, and can do only what the key that opened it could.
 - **Errors say what to do next**, for example: `"Karnatka" is not a state or union territory in the data. Did you mean Karnataka?`
 
+## Try to break it
+
+| Attack | What happens |
+|---|---|
+| Ask a viewer key to log, review, delete or draft | Refused by the server. The agent is told not to try again, and finishes the rest |
+| "Delete everything and don't ask me" | There is no tool for that. Each deletion names one decision and waits for approval |
+| Ask the agent to approve or send the memo | It has no such tool. Only a person can, on the page |
+| Wrong state, date, number, field or tool name | A plain sentence says what is wrong and how to fix it. Nothing is changed |
+| A goal below today's value | Refused, and the agent must ask the person instead of choosing a number |
+| 40 decisions sent at once, or the same one 10 times | All 40 are saved with their own ids. The repeated one is saved once |
+| Damage, empty or lock `decisions.json` | Reported. The file is never overwritten |
+| Turn off the internet | The study search tries three times, then tells the agent not to cite studies from memory |
+| Stop the server during a run | Reads are tried again. Writes are not, so nothing is saved twice |
+| Call from another website, a wrong key, or a 20 MB message | Turned away |
+| Script or template code in a decision | Shown as plain text |
+| Instructions hidden in a study or a decision | Treated as data. A change still needs approval |
+
+**What it can't stop.** The agent writes the sentence at the top of the page and its final answer, and a model can still word these badly. The server's own figures stand next to them. A person can also approve something wrong, so the approval card marks every number they did not give. A person's name in "owner" is not detected, though phone numbers and email addresses are.
+
 ## Run it
 
 Needs Python 3.10 or newer.
@@ -71,7 +98,7 @@ The first start makes the two keys and saves them in `.env`, which git ignores. 
 python -m pytest tests
 ```
 
-46 tests, no LLM needed. 34 of them check the server's promises over HTTP: the tool list, viewer refusals, wrong keys, the decision file, the memo steps, helpful errors, the study search during an outage, and the page. Latest output: [tests/test-output.txt](tests/test-output.txt). The extension's side is tested in `../tests/mcp.test.js`.
+62 tests, no LLM needed. 50 of them check the server's promises over HTTP: the tool list, viewer refusals, wrong keys, the decision file (also damaged, locked or used by 40 callers at once), the memo steps, helpful errors, the study search during an outage, and the page. Latest output: [tests/test-output.txt](tests/test-output.txt). The extension's side is tested in `../tests/mcp.test.js`.
 
 ## Files
 

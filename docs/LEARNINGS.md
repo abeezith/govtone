@@ -25,7 +25,7 @@ The newest entry goes at the top.
 | 8 | HTTP on this computer, not stdio | The agent lives in Chrome, which can't start a program |
 | 9 | The page asks the server again when a slider moves | One set of rules, so the page and the agent can't disagree |
 
-**Result.** Twelve tools, 46 server tests and 9 new extension tests. A run in Chromium with a scripted model went through assess, learn, search, approve, log and open page; with a viewer key the same run was refused at the log step and still finished. Real runs: [first](logs/4-tb-review-decision-to-memo.md), [lead key](logs/5-tb-review-lead.md), [viewer key refused](logs/6-tb-review-viewer-refused.md). _To add: the video link._
+**Result.** Twelve tools, 62 server tests and 9 new extension tests. A run in Chromium with a scripted model went through assess, learn, search, approve, log and open page; with a viewer key the same run was refused at the log step and still finished. Real runs: [first](logs/4-tb-review-decision-to-memo.md), [lead key](logs/5-tb-review-lead.md), [viewer key refused](logs/6-tb-review-viewer-refused.md). _To add: the video link._
 
 The first run on real Gemini 3.5 Flash-Lite (26 Dec) used five tools in four queries and got every figure right. It also showed three weak spots. It never mentioned deaths, the largest curing gap. It settled for one loosely related study. It added words of its own to my reason. The fix was mostly in the tools, not the prompt: the assessment now names the gap in a sentence, a thin search says to look again, and the field descriptions ask for my words only (0.4.1).
 
@@ -48,6 +48,8 @@ But a clear recommendation is not a prescription. One size does not fit all, so 
 The panel had the same problem of one size for all: one "Follow-up agent" tab held two different jobs. In 0.6.2 the tab is called Agentic Flow, with a Decision Making section and a Follow-up section. The agent loop is shared, but each section gives the agent only its own tools, so there is less for the user and the model to mix up.
 
 Separate did not have to mean unconnected. In 0.7.0 a saved decision puts its own items in Follow-up, and one click drafts the email to districts with GovTone's NVC rewrite from Assignments 1 and 2. The link is plain code, because copying a date or a figure needs no judgement and a model could get it wrong. Joining them also exposed a real conflict: GovTone's tone rule wanted to soften "refer immediately", which could delay care. Now that sentence is protected in code, and a rewrite that drops the word is sent back.
+
+Before submitting I had the server attacked on purpose (0.7.1). The access rules held. The weak spots were duller: a decision file that was valid JSON but not a decision log caused a crash, unusual date formats were saved, a broken form made the page fail, and "Bengaluru" got the hint "Did you mean West Bengal?". Each one is now a contract test.
 
 What the data said about Karnataka in 2023: finding 81.9% (8,138 patients short of the cut-off) and curing 84.6% (only 339 short). Deaths, 6.7% against 3.8% for similar states, explain more of the curing gap than patients who stop treatment.
 
