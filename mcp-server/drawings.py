@@ -3,7 +3,10 @@ from html import escape
 
 from insights import YEAR, YEAR_BEFORE
 
-BLUE, ORANGE, INK, MUTED, GRID = "#257de0", "#f47230", "#191919", "#666666", "#d9d9d9"
+BLUE, ORANGE, INK, MUTED, GRID = "#1d5fd1", "#d9480f", "#0f172a", "#475569", "#b8c4d6"
+PEER, OTHER, SOFT_ORANGE = "#475569", "#64748b", "#f2a27c"
+# Zones on the two maps, each with the ink for its label: good on both, good on one, good on neither.
+GOOD, HALF, BAD = ("#cdeed6", "#05611a"), ("#fff0c2", "#734600"), ("#fddcd6", "#98180c")
 CODES = {
     "Andaman and Nicobar Islands": "AN", "Andhra Pradesh": "AP", "Arunachal Pradesh": "AR", "Assam": "AS", "Bihar": "BR", "Chandigarh": "CH",
     "Chhattisgarh": "CG", "Dadra and Nagar Haveli and Daman and Diu": "DD", "Delhi": "DL", "Goa": "GA", "Gujarat": "GJ", "Haryana": "HR",
@@ -18,6 +21,18 @@ def _text(x, y, words, size=12, fill=MUTED, anchor="start", weight=400):
     return f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{fill}" text-anchor="{anchor}" font-weight="{weight}">{escape(str(words))}</text>'
 
 
+def _zones(x: float, y: float, box: tuple, names: tuple) -> list[str]:
+    """The four corners of a map, split at x and y. names: top right, top left, bottom right, bottom left."""
+    left, top, right, bottom = box
+    corners = ((x, top, right, y, GOOD), (left, top, x, y, HALF), (x, y, right, bottom, HALF), (left, y, x, bottom, BAD))
+    return [f'<rect x="{a:.1f}" y="{b:.1f}" width="{c - a:.1f}" height="{d - b:.1f}" fill="{fill}"/>' for a, b, c, d, (fill, _) in corners] + [
+        _text(right - 6 if a == x else left + 6, top + 16 if b == top else bottom - 8, name, 12, ink, "end" if a == x else "start", 700) for (a, b, _, _, (_, ink)), name in zip(corners, names)]
+
+
+def _halo(text: str, colour: str = "#ffffff") -> str:
+    return text.replace("<text", f'<text paint-order="stroke" stroke="{colour}" stroke-width="3" stroke-linejoin="round"', 1)
+
+
 def verdict_map(points: list[dict], state: str, finding: float, curing: float) -> str:
     """points: state, finding, curing, same_group. Top right of the two lines = effective."""
     w, h, left, right, top, bottom = 540, 430, 52, 14, 14, 44
@@ -30,27 +45,23 @@ def verdict_map(points: list[dict], state: str, finding: float, curing: float) -
         return h - bottom - (min(max(v, y0), y1) - y0) / (y1 - y0) * (h - top - bottom)
 
     out = [f'<svg viewBox="0 0 {w} {h}" width="100%" role="img" aria-label="States by finding and curing" font-family="system-ui, sans-serif">']
-    out.append(f'<rect x="{px(finding):.1f}" y="{top}" width="{w - right - px(finding):.1f}" height="{py(curing) - top:.1f}" fill="#e3f4e6"/>')
+    out += _zones(px(finding), py(curing), (left, top, w - right, h - bottom), ("Finds and cures", "Cures, but finds too few", "Finds, but loses too many", "Misses both"))
     for v in range(70, 121, 10):
         out.append(f'<line x1="{px(v):.1f}" x2="{px(v):.1f}" y1="{top}" y2="{h - bottom}" stroke="{GRID}" stroke-width="0.5"/>' + _text(px(v), h - bottom + 16, f"{v}%", 11, anchor="middle"))
     for v in range(70, 101, 5):
         out.append(f'<line x1="{left}" x2="{w - right}" y1="{py(v):.1f}" y2="{py(v):.1f}" stroke="{GRID}" stroke-width="0.5"/>' + _text(left - 6, py(v) + 4, f"{v}%", 11, anchor="end"))
     out.append(f'<line x1="{px(finding):.1f}" x2="{px(finding):.1f}" y1="{top}" y2="{h - bottom}" stroke="{INK}" stroke-width="1.5" stroke-dasharray="5 4"/>')
     out.append(f'<line x1="{left}" x2="{w - right}" y1="{py(curing):.1f}" y2="{py(curing):.1f}" stroke="{INK}" stroke-width="1.5" stroke-dasharray="5 4"/>')
-    out.append(_text(w - right - 6, top + 16, "Finds and cures", 12, "#006c10", "end", 600))
-    out.append(_text(left + 6, h - bottom - 8, "Misses both", 12, MUTED, "start", 600))
-    out.append(_text(left + 6, top + 16, "Cures, but finds too few", 12, MUTED, "start", 600))
-    out.append(_text(w - right - 6, h - bottom - 8, "Finds, but loses too many", 12, MUTED, "end", 600))
     for p in sorted(points, key=lambda p: (p["state"] == state, p["same_group"])):
         mine = p["state"] == state
         x, y = px(p["finding"]), py(p["curing"])
-        fill = BLUE if mine else "#8a8a8a" if p["same_group"] else "#ffffff"
-        edge = "#ffffff" if mine or p["same_group"] else "#a8a8a8"
+        fill = BLUE if mine else PEER if p["same_group"] else "#ffffff"
+        edge = "#ffffff" if mine or p["same_group"] else OTHER
         out.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{9 if mine else 5}" fill="{fill}" stroke="{edge}" stroke-width="1.5"><title>{escape(p["state"])}: finding {p["finding"]}%, curing {p["curing"]}%</title></circle>')
         if mine:
-            out.append(_text(x + 13, y + 5, state, 14, INK, "start", 700))
+            out.append(_halo(_text(x + 13, y + 5, state, 14, INK, "start", 700)))
         elif p["same_group"]:
-            out.append(_text(x + 7, y - 4, CODES[p["state"]], 10.5, MUTED))
+            out.append(_halo(_text(x + 7, y - 4, CODES[p["state"]], 10.5, INK)))
     out.append(_text((left + w - right) / 2, h - 8, "Finding: patients notified, % of target", 12, INK, "middle"))
     out.append(f'<text x="12" y="{(top + h - bottom) / 2}" font-size="12" fill="{INK}" text-anchor="middle" transform="rotate(-90 12 {(top + h - bottom) / 2})">Curing: treated successfully, %</text></svg>')
     return "".join(out)
@@ -94,9 +105,9 @@ def gap_bars(gaps: list[dict]) -> str:
         y, width = i * row, 400 * g["patients"] / most
         out.append(_text(0, y + 16, g["name"], 14, INK, weight=600) + _text(w, y + 16, f"{g['value']:g}%, similar states {g['peer_median']:g}%", 12, MUTED, "end"))
         if g["patients"]:
-            out.append(f'<rect x="0" y="{y + 24}" width="{max(width, 3):.1f}" height="20" rx="4" fill="{ORANGE if i == 0 else "#f9b999"}"/>' + _text(max(width, 3) + 8, y + 39, f"{g['patients']:,} patients", 14, INK, weight=700 if i == 0 else 400))
+            out.append(f'<rect x="0" y="{y + 24}" width="{max(width, 3):.1f}" height="20" rx="4" fill="{ORANGE if i == 0 else SOFT_ORANGE}"/>' + _text(max(width, 3) + 8, y + 39, f"{g['patients']:,} patients", 14, INK, weight=700 if i == 0 else 400))
         else:
-            out.append(_text(0, y + 39, "✓ No gap", 13, "#006c10", weight=600))
+            out.append(_text(0, y + 39, "✓ No gap", 13, GOOD[1], weight=600))
     return _svg(w, max(1, len(gaps)) * row, "Gaps to similar states, in patients", out)
 
 
@@ -132,9 +143,9 @@ def best_strip(state: str, value: float, median: float, others: list[dict], lowe
     out = [f'<line x1="{left}" x2="{w - right}" y1="{y}" y2="{y}" stroke="{GRID}" stroke-width="3"/>']
     out.append(f'<line x1="{px(median):.1f}" x2="{px(median):.1f}" y1="{y - 12}" y2="{y + 12}" stroke="{INK}" stroke-width="1.5"/>' + _text(px(median), y + 28, f"middle {median:g}%", 11, MUTED, "middle"))
     for o in others:
-        out.append(f'<circle cx="{px(o["value"]):.1f}" cy="{y}" r="5" fill="#8a8a8a" stroke="#ffffff" stroke-width="1.5"><title>{escape(o["state"])}: {o["value"]:g}%</title></circle>')
+        out.append(f'<circle cx="{px(o["value"]):.1f}" cy="{y}" r="5" fill="{PEER}" stroke="#ffffff" stroke-width="1.5"><title>{escape(o["state"])}: {o["value"]:g}%</title></circle>')
     best = others[0]
-    out.append(f'<circle cx="{px(best["value"]):.1f}" cy="{y}" r="8" fill="#006c10" stroke="#ffffff" stroke-width="2"/>' + _text(w - 4, y - 18, f"Best: {best['state']} {best['value']:g}%", 13, "#006c10", "end", 700))
+    out.append(f'<circle cx="{px(best["value"]):.1f}" cy="{y}" r="8" fill="{GOOD[1]}" stroke="#ffffff" stroke-width="2"/>' + _text(w - 4, y - 18, f"Best: {best['state']} {best['value']:g}%", 13, GOOD[1], "end", 700))
     x = px(value)
     out.append(f'<circle cx="{x:.1f}" cy="{y}" r="9" fill="{BLUE}" stroke="#ffffff" stroke-width="2"/>')
     out.append(_text(min(max(x, 60), w - 60), y + 42, f"{state} {value:g}%", 13, INK, "middle", 700))
@@ -148,7 +159,7 @@ def pair_bars(bars: dict | None) -> str:
     w, most, out = 300, max(bars["values"]), [_text(0, 12, bars["label"], 12, MUTED)]
     for i, (name, v) in enumerate(zip(bars["names"], bars["values"])):
         y = 22 + i * 26
-        out.append(_text(0, y + 14, name, 12, INK) + f'<rect x="72" y="{y}" width="{170 * v / most:.1f}" height="19" rx="3" fill="{BLUE if i else "#b8b8b8"}"/>' + _text(78 + 170 * v / most, y + 14, f"{v:g}%", 12, INK, weight=600))
+        out.append(_text(0, y + 14, name, 12, INK) + f'<rect x="72" y="{y}" width="{170 * v / most:.1f}" height="19" rx="3" fill="{BLUE if i else "#94a3b8"}"/>' + _text(78 + 170 * v / most, y + 14, f"{v:g}%", 12, INK, weight=600))
     return _svg(w, 78, f"{bars['label']}: {bars['names'][0]} {bars['values'][0]}, {bars['names'][1]} {bars['values'][1]}", out)
 
 
@@ -164,27 +175,27 @@ def change_map(points: list[dict], state: str) -> str:
     def py(v):
         return h - bottom - (min(max(v, -tall), tall) + tall) / (2 * tall) * (h - top - bottom)
 
-    out = [f'<rect x="{px(about):.1f}" y="{top}" width="{w - right - px(about):.1f}" height="{py(about) - top:.1f}" fill="#e3f4e6"/>']
-    out.append(f'<rect x="{px(-about):.1f}" y="{top}" width="{px(about) - px(-about):.1f}" height="{h - top - bottom}" fill="#f1f1f1"/>')
-    out.append(f'<rect x="{left}" y="{py(about):.1f}" width="{w - left - right}" height="{py(-about) - py(about):.1f}" fill="#f1f1f1"/>')
+    out = _zones(px(0), py(0), (left, top, w - right, h - bottom), ("Pulled ahead on both", "Pulled ahead on curing only", "Pulled ahead on finding only", "Slipped on both"))
+    names = out[4:]  # the labels go above the grey band
+    del out[4:]
+    out.append(f'<rect x="{px(-about):.1f}" y="{top}" width="{px(about) - px(-about):.1f}" height="{h - top - bottom}" fill="#e2e8f0"/>')
+    out.append(f'<rect x="{left}" y="{py(about):.1f}" width="{w - left - right}" height="{py(-about) - py(about):.1f}" fill="#e2e8f0"/>')
     out.append(f'<line x1="{px(0):.1f}" x2="{px(0):.1f}" y1="{top}" y2="{h - bottom}" stroke="{INK}" stroke-width="1.5" stroke-dasharray="5 4"/><line x1="{left}" x2="{w - right}" y1="{py(0):.1f}" y2="{py(0):.1f}" stroke="{INK}" stroke-width="1.5" stroke-dasharray="5 4"/>')
-    for x, y, words, anchor, colour in ((w - right - 6, top + 16, "Pulled ahead on both", "end", "#006c10"), (left + 6, top + 16, "Pulled ahead on curing only", "start", MUTED),
-                                        (w - right - 6, h - bottom - 8, "Pulled ahead on finding only", "end", MUTED), (left + 6, h - bottom - 8, "Slipped on both", "start", MUTED)):
-        out.append(_text(x, y, words, 12, colour, anchor, 600))
+    out += names
     for p in sorted(points, key=lambda p: p["state"] == state):
         mine, x, y = p["state"] == state, px(p["finding"]), py(p["curing"])
-        look = f'fill="{BLUE}" stroke="#ffffff"' if mine else 'fill="#ffffff" stroke="#8a8a8a" stroke-dasharray="2 2"' if p["caution"] else 'fill="#8a8a8a" stroke="#ffffff"'
+        look = f'fill="{BLUE}" stroke="#ffffff"' if mine else f'fill="#ffffff" stroke="{OTHER}" stroke-dasharray="2 2"' if p["caution"] else f'fill="{PEER}" stroke="#ffffff"'
         out.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{9 if mine else 5}" {look} stroke-width="1.5"><title>{escape(p["state"])}: finding {p["finding"]:+g}, curing {p["curing"]:+g} points beyond similar states. {escape(p["caution"])}</title></circle>')
         edge = x > w - 60 and not mine
-        name = _text(x + 13, y + 5, state, 14, INK, "start", 700) if mine else _text(x - 8 if edge else x + 7, y - 4, CODES[p["state"]], 10.5, MUTED, "end" if edge else "start")
-        out.append(name.replace("<text", '<text paint-order="stroke" stroke="#ffffff" stroke-width="3"', 1))
+        name = _text(x + 13, y + 5, state, 14, INK, "start", 700) if mine else _text(x - 8 if edge else x + 7, y - 4, CODES[p["state"]], 10.5, INK, "end" if edge else "start")
+        out.append(_halo(name))
     out.append(_text(w / 2, h - 20, "Finding: slower than similar states  ◀    ▶  faster", 12, INK, "middle") + _text(w / 2, h - 4, "Up: curing improved faster. Grey band: about the same.", 11, MUTED, "middle"))
     return _svg(w, h, f"{state} and similar states: change beyond peers", out)
 
 
 def decision_track(d: dict) -> str:
     """One decision on one line: where it started, where peers were, the goal and, after the review, where it is."""
-    marks = [(d["value_then"], "Start", "#8a8a8a", True), (d["expected_value"], "Goal", "#006c10", True)]
+    marks = [(d["value_then"], "Start", OTHER, True), (d["expected_value"], "Goal", GOOD[1], True)]
     if d["peer_median_then"] is not None:
         marks.append((d["peer_median_then"], "Similar states", ORANGE, False))
     if d["review"]:

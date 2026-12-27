@@ -21,6 +21,42 @@ import insights
 from drawings import BLUE, ORANGE, ahead_behind, best_strip, change_map, decision_track, gap_bars, pair_bars, slope, verdict_map
 from scoring import CutOffs, assess
 
+# Colour carries meaning: blue is the selected state, orange a gap, green a pass, red a miss. Words or a sign always say it too.
+CSS = """
+body { background: #e9f0fa; }
+:root { --foreground: #0f172a; --card-foreground: #0f172a; --muted-foreground: #475569; --border: #b9c8dd; --input: #7f92ad; --primary: #1d5fd1; --ring: #1d5fd1; }
+[data-slot=card] { background: #fff; border: 1px solid #b9c8dd; box-shadow: 0 1px 3px rgb(11 42 91 / .12); }
+[data-slot=card-title] { color: #0b2a5b; font-weight: 700; }
+.tb-top { background: #0b2a5b; color: #fff; border-radius: 14px; padding: 22px 26px; }
+.tb-top h1 { color: #fff; }
+.tb-top p, .tb-top span { color: #d6e4fb; }
+.tb-top [data-slot=select-trigger] { background: #fff; color: #0f172a; }
+.tb-top [data-slot=select-trigger] span { color: #0f172a; font-weight: 600; }
+.tb-short { background: #fff7db; border: 1px solid #d9a400; border-left-width: 7px; }
+.tb-short [data-slot=alert-title] { color: #734600; font-weight: 700; }
+.tb-short [data-slot=alert-description] { color: #0f172a; font-size: 15px; }
+.tb-gate:has([data-variant=success]) { border-top: 6px solid #0a7a2a; background: #effaf1; }
+.tb-gate:has([data-variant=destructive]) { border-top: 6px solid #c0261a; background: #fff3f1; }
+[data-slot=badge][data-variant=success] { background: #0a7a2a; color: #fff; }
+[data-slot=badge][data-variant=destructive] { background: #c0261a; color: #fff; }
+[data-slot=badge][data-variant=warning] { background: #ffd666; color: #4a2d00; }
+[data-slot=badge][data-variant=secondary] { background: #dbe8fd; color: #0b2a5b; }
+[data-slot=slider-track], .pf-progress { background: #c9d5e6; }
+[role=tablist] { background: #cfdef4; }
+[role=tab] { color: #0b2a5b; font-weight: 600; }
+[role=tab][aria-selected=true] { background: #0b2a5b; color: #fff; }
+.pf-table thead { background: #dbe8fd; }
+.pf-table th, .pf-table th button { color: #0b2a5b; font-weight: 700; }
+.pf-table tbody tr:nth-child(even) { background: #f3f7fd; }
+.pf-table tbody tr:hover { background: #dbe8fd; }
+.tb-line { background: #0b2a5b; color: #fff; border-radius: 10px; padding: 12px 18px; }
+.tb-decision { border-left: 6px solid #1d5fd1; }
+.tb-decision [data-slot=alert] { background: #fff7db; border-color: #d9a400; }
+/* Beside the side panel the page is narrow. */
+@media (max-width: 760px) { .tb-top { flex-wrap: wrap; } [role=tablist] { flex-wrap: wrap; height: auto; justify-content: flex-start; } [role=tab] { flex: none; } }
+@media (max-width: 1200px) { .pf-table th, .pf-table td, .pf-table th button { padding-left: 3px; padding-right: 3px; } .pf-table th button { white-space: normal; } }
+"""
+
 PART_NAMES = {
     "public_sector_finding": "Finding in the public sector, % of target", "private_sector_finding": "Finding in the private sector, % of target",
     "tests_per_lakh_people": "TB tests per lakh people", "died": "Patients who died, %", "stopped_treatment": "Patients who stopped treatment, %",
@@ -110,7 +146,7 @@ def page_data(state: str, cutoffs: CutOffs, decisions: list[dict], deleted: list
 
 
 def _gate(title: str, key: str, unit: str) -> None:
-    with Card():
+    with Card(css_class="tb-gate"):
         with CardContent(), Column(gap=3):
             with Row(justify="between", align="center"):
                 Text(title, css_class="font-semibold")
@@ -276,7 +312,7 @@ def _log(url: str, memo_url: str, can_write: bool) -> None:
             Badge("Read only: a viewer can't change the log", variant="outline")
     with If("d.decisions.length == 0"):
         Muted("No decisions for this state yet.")
-    with ForEach("d.decisions"), Card():
+    with ForEach("d.decisions"), Card(css_class="tb-decision"):
         with CardContent(), Column(gap=2):
             with Row(justify="between", align="center"):
                 Text("{{ $item.id }}: {{ $item.decision }}", css_class="font-semibold")
@@ -313,7 +349,7 @@ def _switch(name: str) -> None:
 
 def _simple_gap() -> None:
     with Column(gap=4):
-        Large("{{ d.simple.gap_line }}")
+        Large("{{ d.simple.gap_line }}", css_class="tb-line")
         with Grid(columns={"default": 1, "lg": 2}, gap=4):
             with Card():
                 with CardHeader():
@@ -402,7 +438,7 @@ def _simple_change() -> None:
     with Card():
         with CardHeader():
             CardTitle("{{ d.simple.change_line }}")
-            CardDescription(f"{insights.YEAR_BEFORE} to {insights.YEAR}, compared with what similar states did anyway. Blue is your state. A dotted circle means the finding target was cut.")
+            CardDescription(f"{insights.YEAR_BEFORE} to {insights.YEAR}, compared with what similar states did anyway. The blue dot is your state. A dotted circle means the finding target was cut.")
         with CardContent():
             Svg("{{ d.simple.change_map }}", width="100%", css_class="max-w-3xl mx-auto")
 
@@ -414,8 +450,8 @@ def build(session_id: str, session: dict, decisions: list[dict], deleted: list[d
         f"{base}/data", params={"state": "{{ state }}", "finding": "{{ cut_finding }}", "curing": "{{ cut_curing }}"},
         on_success=[SetState("d", RESULT), SetState("borrow_pick", "")], on_error=ShowToast("The page could not refresh. Ask the agent to open it again.", variant="error"),
     )
-    with PrefabApp(title=f"TB review: {state}", state=start, theme=Basic(accent="blue"), mode="light") as app, Column(gap=6, css_class="max-w-6xl mx-auto p-6"):
-        with Row(justify="between", align="end", gap=4):
+    with PrefabApp(title=f"TB review: {state}", state=start, theme=Basic(accent="blue", css=CSS), mode="light") as app, Column(gap=6, css_class="max-w-6xl mx-auto p-6"):
+        with Row(justify="between", align="end", gap=4, css_class="tb-top"):
             with Column(gap=1):
                 H1("Is our TB approach working?")
                 Muted(f"{insights.YEAR} figures from the India TB Report. State totals only, no patient data.")
@@ -423,16 +459,19 @@ def build(session_id: str, session: dict, decisions: list[dict], deleted: list[d
             with Select(name="state", value=state, on_change=refresh, aria_label="State", css_class="w-64"):
                 for s in insights.states():
                     SelectOption(s, value=s)
-        with Alert():
+        with Alert(css_class="tb-short"):
             AlertTitle("In short")
             AlertDescription("{{ d.top_line }}")
         with Grid(columns={"default": 1, "md": 3}, gap=4):
-            with Card():
+            with Card(css_class="tb-gate"):
                 with CardContent(), Column(gap=3):
                     Muted("Verdict for {{ d.state }}")
                     H3("{{ d.verdict }}")
                     with Row(gap=2):
-                        Badge("Next step: {{ d.action }}")
+                        with If("d.effective"):
+                            Badge("Next step: {{ d.action }}", variant="success")
+                        with Else():
+                            Badge("Next step: {{ d.action }}", variant="destructive")
                     P("Official TB score {{ d.official.value }}, ranked {{ d.official.rank }} of {{ d.official.out_of }} {{ d.peer_group }}. The others' median is {{ d.official.peer_median }}.")
                     Muted("{{ d.official.why_ours_differs ? d.official.why_ours_differs : 'Our own score, from the printed figures, is ' + d.our_score + '.' }}")
             _gate("Finding patients", "finding", "found")
@@ -451,7 +490,7 @@ def build(session_id: str, session: dict, decisions: list[dict], deleted: list[d
                 with Card():
                     with CardHeader():
                         CardTitle("Finding and curing, together")
-                        CardDescription("The green corner passes both cut-offs. Blue is your state, grey its peers, white the rest. Point at a dot for its name.")
+                        CardDescription("Green passes both cut-offs, yellow one, red none. The blue dot is your state, dark dots its peers, white dots the rest. Point at a dot for its name.")
                     with CardContent():
                         Svg("{{ d.map }}", width="100%")
                 with Card():
