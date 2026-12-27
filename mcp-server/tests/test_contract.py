@@ -209,11 +209,17 @@ def test_text_in_a_memo_cannot_run_as_code(lead, http):
     ({"review_date": "2020-01-01"}, "Pick a later date"),
     ({"owner_role": "someone@example.com"}, "use a role"),
     ({"concern": " "}, "do not make it up"),
+    ({"likely_reason": DECISION["decision"].upper()}, "do not write one for them"),
 ])
 def test_a_wrong_decision_is_refused_with_a_way_forward(lead, log, change, hint):
     failed, message, _ = lead.call("log_decision", **{**DECISION, **change})
     assert failed and hint in message
     assert not log.path.exists()
+
+
+def test_a_state_can_be_named_in_hindi(lead):
+    for name in ("ओडिशा", "ओड़िशा"):  # with and without the dot below
+        assert lead.call("assess_state", state=name)[2]["structuredContent"]["state"] == "Odisha"
 
 
 def test_unknown_id_and_damaged_file(lead, log):

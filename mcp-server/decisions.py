@@ -64,6 +64,10 @@ def _text(name: str, value: str, most: int = 400) -> str:
     return value
 
 
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"\w+", text.lower()))
+
+
 def next_step(memo: dict, today: date) -> dict:
     """The programme head's own rule for districts that stay silent: remind once, then call."""
     if memo["status"] != "sent":
@@ -140,7 +144,7 @@ class DecisionLog:
     @staticmethod
     def _refuse_twin(book: dict, record: dict) -> None:
         """Refuses the same open decision, also when it is worded a little longer but has the same goal and review date."""
-        words = lambda d: set(re.findall(r"\w+", d["decision"].lower()))
+        words = lambda d: _words(d["decision"])
         mine = words(record)
 
         def same(d: dict) -> bool:
@@ -160,7 +164,7 @@ class DecisionLog:
         insights.find_indicator(indicator)
         now = insights.value(state, indicator)
         if learn_from == state:
-            raise DecisionError(f"learn_from is {state} itself. Pick another state; states_to_learn_from lists good ones.")
+            raise DecisionError(f"The state to learn from (learn_from) is {state} itself. Pick another state.")
         if now is not None and expected_value <= now:
             raise DecisionError(f"expected_value is {expected_value}, but {state} is already at {now}. Nothing was saved. Only the programme head can set this number: do not choose one yourself and do not log the decision now. Tell them, and ask what they expect.")
         if not 0 < expected_value <= 150:
@@ -171,6 +175,8 @@ class DecisionLog:
             raise DecisionError(f'review_date "{review_date}" is not a date. Use YYYY-MM-DD, for example "{today + timedelta(days=90)}".') from None
         if due <= today:
             raise DecisionError(f"review_date {review_date} is not in the future. Today is {today}. Pick a later date.")
+        if _words(likely_reason) == _words(decision):
+            raise DecisionError("The likely reason (likely_reason) only repeats the decision. Nothing was saved. The reason is the programme head's own guess at the cause: do not write one for them. Ask what they think causes the problem.")
         cutoff = {"notification": CutOffs.notification, "treatment_success": CutOffs.treatment_success}.get(indicator)
         record = {
             "state": state, "indicator": indicator, "date": str(today), "value_then": now, "cut_off": cutoff,

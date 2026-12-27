@@ -131,6 +131,11 @@
     return notes;
   }
 
+  // The approval card must read a request written in Hindi: its months, its digits and the names of states.
+  const HINDI_MONTHS = ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'];
+  const HINDI_STATES = { 'andhra pradesh': 'आंध्र प्रदेश', 'arunachal pradesh': 'अरुणाचल प्रदेश', 'assam': 'असम', 'bihar': 'बिहार', 'chhattisgarh': 'छत्तीसगढ़', 'delhi': 'दिल्ली', 'goa': 'गोवा', 'gujarat': 'गुजरात', 'haryana': 'हरियाणा', 'himachal pradesh': 'हिमाचल प्रदेश', 'jammu and kashmir': 'जम्मू और कश्मीर', 'jharkhand': 'झारखंड', 'karnataka': 'कर्नाटक', 'kerala': 'केरल', 'ladakh': 'लद्दाख', 'madhya pradesh': 'मध्य प्रदेश', 'maharashtra': 'महाराष्ट्र', 'manipur': 'मणिपुर', 'meghalaya': 'मेघालय', 'mizoram': 'मिज़ोरम', 'nagaland': 'नागालैंड', 'odisha': 'ओडिशा', 'puducherry': 'पुडुचेरी', 'punjab': 'पंजाब', 'rajasthan': 'राजस्थान', 'sikkim': 'सिक्किम', 'tamil nadu': 'तमिलनाडु', 'telangana': 'तेलंगाना', 'tripura': 'त्रिपुरा', 'uttar pradesh': 'उत्तर प्रदेश', 'uttarakhand': 'उत्तराखंड', 'west bengal': 'पश्चिम बंगाल' };
+  const plainHindi = (t) => t.normalize('NFD').replace(/\u093c/g, '').replace(/[०-९]/g, (d) => d.charCodeAt(0) - 0x0966); // without the dot below, which people often leave out
+  const hindi = (t) => /[\u0900-\u097f]/.test(t);
   const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
   const isoDate = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 
@@ -140,7 +145,9 @@
     const take = (toDate) => (whole, ...g) => { dates.push({ iso: toDate(g), said: whole }); return ' '; };
     const month = `(${MONTHS.join('|')})[a-z]*\\.?`;
     const n = (m) => MONTHS.indexOf(m.toLowerCase()) + 1;
-    const rest = text
+    const inHindi = `(${HINDI_MONTHS.map(plainHindi).join('|')})`;
+    const rest = plainHindi(text)
+      .replace(new RegExp(`(?<!\\d)(\\d{1,2}) ${inHindi},? (\\d{4})(?!\\d)`, 'g'), take((g) => isoDate(g[2], HINDI_MONTHS.map(plainHindi).indexOf(g[1]) + 1, g[0])))
       .replace(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g, take((g) => isoDate(g[0], g[1], g[2])))
       .replace(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?(?: of)? ${month},? (\\d{4})\\b`, 'gi'), take((g) => isoDate(g[2], n(g[1]), g[0])))
       .replace(new RegExp(`\\b${month} (\\d{1,2})(?:st|nd|rd|th)?,? (\\d{4})\\b`, 'gi'), take((g) => isoDate(g[2], n(g[0]), g[1])))
@@ -156,6 +163,8 @@
   const wordsIn = (text) => (text.match(/\p{L}[\p{L}\p{M}'-]*/gu) || []).filter((w) => w.length > 2 && !COMMON.has(w.toLowerCase()));
   const sentences = (text) => text.split(/(?<=[.!?।])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
 
+  const sameWords = (a, b) => { const [x, y] = [a, b].map((t) => [...new Set(wordsIn(t).map(stem))].sort().join(' ')); return !!x && x === y; };
+
   /**
    * Puts what the user said beside what the agent wants to save. Plain code, so the model can't talk its way past it.
    * Each row: { key, value, said (the user's own words, or ''), added (words the user never used, and figures found nowhere), warn, note }.
@@ -167,6 +176,10 @@
     const figures = numbersIn(rest);
     const fromTools = new Set(results(events).filter((e) => e.name !== 'challenge_decision').flatMap((e) => figuresIn(e.result)));
     const holding = (text) => mine.find((s) => s.toLowerCase().includes(text.toLowerCase())) || '';
+    const naming = (state) => { // the same state, in English or in Hindi
+      const [en, hi] = Object.entries(HINDI_STATES).find(([e, h]) => e === state.toLowerCase() || plainHindi(h) === plainHindi(state)) || [state, state];
+      return holding(en) || mine.find((s) => plainHindi(s).includes(plainHindi(hi))) || '';
+    };
     const row = (key, value) => {
       if (typeof value === 'number') {
         const hit = figures.find((f) => f.value === value);
@@ -180,7 +193,7 @@
         return { said: dates.map((d) => d.said).join(', '), added: [text], warn: dates.length ? 'This is not a date you gave.' : 'You never gave a full date. The agent chose it.' };
       }
       if (/^D\d+$/i.test(text)) return { said: holding(text), added: [], warn: '' };
-      if (/^(state|learn_from)$/.test(key)) return { said: holding(text), added: [], warn: holding(text) ? '' : 'You did not name this state. The agent chose it.' };
+      if (/^(state|learn_from)$/.test(key)) return { said: naming(text), added: [], warn: naming(text) ? '' : 'You did not name this state. The agent chose it.' };
       if (/^[a-z]+(_[a-z]+)*$/.test(text)) return { said: '', added: [], warn: '', chosen: true }; // a code from the tool's own list
       const words = wordsIn(text);
       const added = [...new Set(words.filter((w) => !known.has(stem(w))))];
@@ -189,6 +202,8 @@
       const reports = key === 'concern';
       const extra = own.filter((f) => !reports || !fromTools.has(f.value)).map((f) => f.said);
       const reported = reports && own.length && !extra.length; // a fact from the tools, not a decision the agent made up
+      if (hindi(question) !== hindi(text)) return { said: reported ? '' : 'Written in another language', added: extra, note: reported ? 'Written by the agent. Its figures come from the tools.' : 'Not in the language you wrote in, so the words cannot be compared. Check the meaning.', warn: '' };
+      if (key === 'likely_reason' && typeof args.decision === 'string' && sameWords(text, args.decision)) return { said: '', added: [], note: '', warn: 'This repeats the decision. You gave no reason.' };
       const stems = new Set(words.map(stem));
       const overlap = (s) => wordsIn(s).filter((w) => stems.has(stem(w))).length;
       const best = [...mine].sort((a, b) => overlap(b) - overlap(a))[0] || '';
@@ -294,6 +309,17 @@
     return [...answer.matchAll(/["“]([^"“”\n]{25,})["”]/g)].map((m) => m[1].trim()).filter((t) => !known.includes(plain(t)));
   }
 
+  // Which tools can back a claim, and how the claim sounds in an answer.
+  const SOURCES = [
+    { claim: /\b(study|studies|published|research)\b|अध्ययन|शोध/i, from: ['search_studies', 'states_to_learn_from'], say: 'The answer speaks of studies, but no tool returned any in this run. Treat them as made up.' },
+    { claim: /\btried\b|\bpractices? to (test|borrow)\b|\btest the practice\b/i, from: ['states_to_learn_from'], say: 'The answer says what was tried elsewhere, but the agent did not look that up in this run. Do not rely on it.' }
+  ];
+  /** Claims in the answer that need a source, when no tool that holds such a source was used. */
+  function unsourced(answer, events) {
+    const claims = sentences(answer).filter((s) => !/\b(no|not|never|none|without|didn't)\b|नहीं/i.test(s));
+    return SOURCES.filter((k) => claims.some((s) => k.claim.test(s)) && !results(events).some((e) => k.from.includes(e.name))).map((k) => k.say);
+  }
+
   async function runRemote(server, name, args, ctx) {
     const tool = server.tools.find((t) => t.name === name);
     const errors = Schema.checkAgainst(args, tool.input_schema);
@@ -328,7 +354,7 @@
     }
   }
 
-  const api = { TOOLS, run, runRemote, compare, background, checkNumbers, wrongTitles, changes, toneNotes };
+  const api = { TOOLS, run, runRemote, compare, background, checkNumbers, wrongTitles, unsourced, changes, toneNotes };
   if (isNode) module.exports = api;
   else root.GovToneAgentTools = api;
 })(typeof self !== 'undefined' ? self : this);
