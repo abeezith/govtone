@@ -83,6 +83,18 @@ $('ag-holidays').addEventListener('change', () => chrome.storage.local.set({ age
 let server = null;
 const CONNECT_FIRST = 'Connect the TB review tools first, then run again.';
 const SERVER_QUESTION = 'Karnataka is my state. Is our TB approach working, and which states should we learn from to cure more patients? Find published studies on what works. Then log this decision for me: check every new patient for warning signs on the day of diagnosis and refer anyone who has one immediately, because I think high-risk patients are spotted late. The State TB Officer owns it, we expect 87% cured, and we review it on 30 June 2027. Draft a memo that asks District TB Officers to do this, to keep each referral open until the hospital confirms it has seen the patient, and to report by 28 February 2027 the share of referred patients whose arrival was confirmed. Finally, open the review page.';
+const ACCESS = {
+  lead: ['✎ LEAD KEY', 'Can change the decision log, after you approve.'],
+  viewer: ['👁 VIEWER KEY', 'Read only. The server refuses every change.'],
+  unknown: ['? KEY TYPE UNKNOWN', 'The server is an older version. Restart it from the newest folder.']
+};
+/** Stays in view during a run, so it is always clear which key is in use. */
+function showAccess() {
+  const kind = server ? server.access || 'unknown' : '';
+  $('ag-access').hidden = !kind;
+  $('ag-access').className = kind;
+  $('ag-access').replaceChildren(...(kind ? [el('b', ACCESS[kind][0]), ACCESS[kind][1]] : []));
+}
 async function connectServer(key) {
   $('ag-srv-connect').disabled = true;
   $('ag-srv-status').textContent = 'Connecting…';
@@ -101,11 +113,13 @@ async function connectServer(key) {
     $('ag-srv-status').textContent = e.message;
   }
   $('ag-srv-connect').disabled = false;
+  showAccess();
   for (const id of ['ag-srv-box', 'ag-srv-off', 'ag-srv-sample']) $(id).hidden = !server;
 }
 $('ag-srv-connect').addEventListener('click', () => connectServer($('ag-srv-key').value.trim()));
 $('ag-srv-off').addEventListener('click', async () => {
   server = null;
+  showAccess();
   await chrome.storage.local.remove('tbServerKey');
   $('ag-srv-key').value = '';
   $('ag-srv-status').textContent = 'Not connected';
@@ -273,7 +287,7 @@ let stopper = null;
 $('ag-run').addEventListener('click', async () => {
   const deciding = flow === 'decide';
   if (deciding && !server) { $('ag-status').textContent = CONNECT_FIRST; return; }
-  const events = [];
+  const events = [], access = deciding ? server.access : '';
   $('ag-chain').replaceChildren();
   for (const id of RUN_BOXES) $(id).hidden = true;
   // A run belongs to its section, so the switch waits until it ends.
@@ -291,7 +305,7 @@ $('ag-run').addEventListener('click', async () => {
       onStatus: (m) => { $('ag-status').textContent = m; },
       onEvent: (e) => { events.push(e); $('ag-chain-box').hidden = false; showEvent(e); }
     });
-    last = { question: r.question, events };
+    last = { question: r.question, events, access };
     $('ag-answer').replaceChildren(...marked(r.answer, [...r.numbers.missing, ...r.titles]));
     $('ag-numbers').replaceChildren(el('div', GovToneAgent.numberLine(r.numbers), r.numbers.missing.length ? 'warn' : ''), ...(r.titles.length ? [el('div', GovToneAgent.titleLine(r.titles), 'warn')] : []), ...r.unsourced.map((u) => el('div', `⚠ ${u}`, 'warn')));
     $('ag-answer-box').hidden = false;
@@ -301,7 +315,7 @@ $('ag-run').addEventListener('click', async () => {
     const msg = stopper.signal.aborted ? 'Stopped.' : e.message;
     $('ag-status').textContent = msg;
     // Personal data stays out of the log here too. A failed run can still be worth keeping.
-    last = { question: GovToneGuards.maskPII(question).text, events, error: msg };
+    last = { question: GovToneGuards.maskPII(question).text, events, access, error: msg };
   } finally {
     // Read from the tool results, so it is right even when the answer is wrong or never came.
     const changed = GovToneAgentTools.changes(events);

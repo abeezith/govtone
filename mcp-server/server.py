@@ -293,6 +293,12 @@ def create_server(log: DecisionLog, lead_key: str, viewer_key: str) -> FastMCP:
         app = dashboard.build(request.path_params["page_id"], session, log.list(session["state"]), log.deleted(session["state"]), str(request.base_url).rstrip("/"))
         return HTMLResponse(app.html(renderer_mode="bundled"), headers=private)
 
+    @mcp.custom_route("/access", methods=["GET"])
+    async def access(request: Request):
+        """Which key is this? For the person's eyes: the extension shows it. Every tool still checks the key itself."""
+        token = await auth.verify_token(request.headers.get("authorization", "").removeprefix("Bearer "))
+        return JSONResponse({"access": token.client_id}, headers=private) if token else JSONResponse({"error": "The server does not know this access key."}, 401, private)
+
     @mcp.custom_route("/dashboard/{page_id}/data", methods=["GET"])
     @_closed_file
     async def page_data(request: Request):
