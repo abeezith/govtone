@@ -194,6 +194,7 @@ function toolLine(e) {
 function showEvent(e) {
   const chain = $('ag-chain');
   if (e.type === 'query') chain.append(el('li', e.n === 1 ? 'Query 1: your question' : `Query ${e.n}: sends all ${e.turns} earlier turns`, 'query'));
+  if (e.type === 'reply' && e.retries) chain.append(el('li', `The model could not be reached. Sent again, ${e.retries === 1 ? 'once' : `${e.retries} times`}.`, 'query'));
   if (e.type === 'reply' && (e.thinking || (e.text && e.calls.length))) {
     const li = el('li');
     if (e.thinking) li.append(el('div', e.thinking, 'think'));
@@ -292,7 +293,7 @@ $('ag-run').addEventListener('click', async () => {
     });
     last = { question: r.question, events };
     $('ag-answer').replaceChildren(...marked(r.answer, [...r.numbers.missing, ...r.titles]));
-    $('ag-numbers').replaceChildren(el('div', GovToneAgent.numberLine(r.numbers), r.numbers.missing.length ? 'warn' : ''), ...(r.titles.length ? [el('div', GovToneAgent.titleLine(r.titles), 'warn')] : []));
+    $('ag-numbers').replaceChildren(el('div', GovToneAgent.numberLine(r.numbers), r.numbers.missing.length ? 'warn' : ''), ...(r.titles.length ? [el('div', GovToneAgent.titleLine(r.titles), 'warn')] : []), ...r.unsourced.map((u) => el('div', `⚠ ${u}`, 'warn')));
     $('ag-answer-box').hidden = false;
     $('ag-status').textContent = '';
     $('ag-info').textContent = `${r.model} · ${events.filter((e) => e.type === 'reply').length} queries · tools: ${GovToneAgent.toolsUsed(events)}`;

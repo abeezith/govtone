@@ -7,6 +7,7 @@
 "Why" here means where the gap sits, not what caused it. Only the programme head can say what caused it.
 """
 import json
+import unicodedata
 from datetime import date, timedelta
 from difflib import get_close_matches
 from functools import cache
@@ -51,13 +52,23 @@ OTHER_NAMES = {
     "orissa": "odisha", "uttaranchal": "uttarakhand", "pondicherry": "puducherry", "j and k": "jammu and kashmir", "new delhi": "delhi", "nct of delhi": "delhi",
     "daman and diu": "dadra and nagar haveli and daman and diu", "dadra and nagar haveli": "dadra and nagar haveli and daman and diu", "andaman": "andaman and nicobar islands",
     "up": "uttar pradesh", "mp": "madhya pradesh", "ap": "andhra pradesh", "tn": "tamil nadu", "wb": "west bengal", "hp": "himachal pradesh",
+    # Hindi names, for a request typed in Hindi.
+    "आंध्र प्रदेश": "andhra pradesh", "अरुणाचल प्रदेश": "arunachal pradesh", "असम": "assam", "बिहार": "bihar", "छत्तीसगढ़": "chhattisgarh", "दिल्ली": "delhi", "गोवा": "goa", "गुजरात": "gujarat", "हरियाणा": "haryana", "हिमाचल प्रदेश": "himachal pradesh", "जम्मू और कश्मीर": "jammu and kashmir", "झारखंड": "jharkhand", "कर्नाटक": "karnataka", "केरल": "kerala", "लद्दाख": "ladakh", "मध्य प्रदेश": "madhya pradesh", "महाराष्ट्र": "maharashtra", "मणिपुर": "manipur", "मेघालय": "meghalaya", "मिज़ोरम": "mizoram", "नागालैंड": "nagaland", "ओडिशा": "odisha", "पुडुचेरी": "puducherry", "पंजाब": "punjab", "राजस्थान": "rajasthan", "सिक्किम": "sikkim", "तमिलनाडु": "tamil nadu", "तेलंगाना": "telangana", "त्रिपुरा": "tripura", "उत्तर प्रदेश": "uttar pradesh", "उत्तराखंड": "uttarakhand", "पश्चिम बंगाल": "west bengal",
 }
+
+
+def _plain(name: str) -> str:
+    """Without the dot below some Hindi letters, which people often leave out."""
+    return unicodedata.normalize("NFD", name).replace("\u093c", "")
+
+
+_OTHER = {_plain(k): v for k, v in OTHER_NAMES.items()}
 
 
 def find_state(name: str) -> str:
     by_lower = {s.lower(): s for s in states()}
     key = " ".join(name.replace("&", "and").split()).lower()
-    key = OTHER_NAMES.get(key, key)
+    key = _OTHER.get(_plain(key), key)
     if key in by_lower:
         return by_lower[key]
     close = get_close_matches(key, by_lower, n=3, cutoff=0.75)

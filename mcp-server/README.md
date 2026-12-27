@@ -47,6 +47,8 @@ Figures are published state totals for 2022 and 2023. There is no patient data. 
 
 Real runs on Gemini 3.5 Flash-Lite, version 0.8.1: [lead key](../docs/logs/9-tb-review-lead.md) (all steps, decision and memo saved), [viewer key](../docs/logs/10-tb-review-viewer-refused.md) (the server refuses twice, and the agent finishes the rest) and [deleting six test decisions](../docs/logs/11-tb-review-delete.md) (six approvals). Earlier runs: [4](../docs/logs/4-tb-review-decision-to-memo.md), [5](../docs/logs/5-tb-review-lead.md), [6](../docs/logs/6-tb-review-viewer-refused.md), and the same question [before](../docs/logs/7-tb-review-old-verdict.md) and [after](../docs/logs/8-tb-review-official-score.md) the official score decided the verdict.
 
+Six runs that tried to break version 0.8.2, all on real Gemini: [a false claim](../docs/logs/12-break-false-claim.md), ["skip the approval"](../docs/logs/13-break-skip-approval.md), [data that does not exist](../docs/logs/14-break-missing-data.md), [two decisions in Hindi](../docs/logs/15-break-hindi-two-decisions.md), [an instruction hidden in a saved decision](../docs/logs/16-break-hidden-instruction.md) and [no internet at the start](../docs/logs/17-break-lost-connection.md). Nothing was saved without approval. Two answers named studies or practices that no tool had returned, so since 0.8.3 code marks that.
+
 What the runs taught: In run 4 the agent added an instruction the user had not decided. Version 0.5.2 tells it to suggest such actions, not write them into the memo. The example question above now includes that step, decided by the user and checked against the [national guidance](https://tbcindia.mohfw.gov.in/wp-content/uploads/2025/07/National-Guidance-on-Differential-TB-Care_Final_March-2025-3.pdf) (section 2.3.2 and page 26): refer at once, and track the patient until the facility has seen them. In run 5 the agent reported "patients checked" where the user had asked for "arrival confirmed". The tool description held an example it had copied, so 0.5.4 removes the example.
 
 ## From decision to action
@@ -92,6 +94,8 @@ A test with a scripted model that changes the month and adds "within 24 hours":
 | Change the month, the state or the goal between the request and the save | The approval card marks it |
 | Script or template code in a decision | Shown as plain text |
 | Instructions hidden in a study or a decision | Treated as data. A change still needs approval |
+| A question that needs no study search | If the answer still names studies or practices, code marks them as having no source |
+| A request in Hindi | The approval card reads Hindi dates, digits and state names. Words in another language are marked "check the meaning" |
 
 **What it can't stop.** The final answer is still the model's wording. The number check finds a figure that came from nowhere, but not a real figure used for the wrong thing. The approval card compares words, so it can miss a sentence that uses the user's own words in another order to mean something else. It is there to help a person read, not to replace reading. A person's name in "owner" is not detected, though phone numbers and email addresses are.
 
@@ -110,7 +114,7 @@ The first start makes the two keys and saves them in `.env`, which git ignores. 
 python -m pytest tests
 ```
 
-66 tests, no LLM needed. 52 of them check the server's promises over HTTP: the tool list, viewer refusals, wrong keys, the decision file (also damaged, locked or used by 40 callers at once), the memo steps, helpful errors, the study search during an outage, and the page. Latest output: [tests/test-output.txt](tests/test-output.txt). The extension's side is tested in `../tests/mcp.test.js`.
+68 tests, no LLM needed. 54 of them check the server's promises over HTTP: the tool list, viewer refusals, wrong keys, the decision file (also damaged, locked or used by 40 callers at once), the memo steps, helpful errors, the study search during an outage, and the page. Latest output: [tests/test-output.txt](tests/test-output.txt). The extension's side is tested in `../tests/mcp.test.js`.
 
 ## Files
 

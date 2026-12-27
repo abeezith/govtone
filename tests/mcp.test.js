@@ -202,3 +202,40 @@ test('the tone check flags harsh instructions to officials and passes polite one
   assert.deepEqual(toneNotes(['Please refer anyone with a warning sign immediately.']), []);
   assert.deepEqual(toneNotes(['Please check every new patient for high risk on the first day.']), []);
 });
+
+const HINDI = 'कर्नाटक के लिए दो निर्णय दर्ज करें: पहला, हर नए मरीज़ की पहले दिन जाँच, लक्ष्य 88% इलाज सफल, समीक्षा 30 सितंबर 2027. दूसरा, निजी डॉक्टरों से हर महीने बैठक, लक्ष्य ९०% मरीज़ खोजना, समीक्षा ३१ दिसंबर २०२७. दोनों के लिए ओडिशा से सीखें, ज़िम्मेदार राज्य टीबी अधिकारी.';
+test('the approval card reads a request in Hindi, and still marks what the agent made up', () => {
+  const r = said({ state: 'Karnataka', learn_from: 'Odisha', review_date: '2027-09-30', expected_value: 88, decision: 'हर नए मरीज़ की पहले दिन जाँच', owner_role: 'State TB Officer', likely_reason: 'जांच में देरी और फालो-अप की कमी' }, HINDI);
+  for (const k of ['state', 'learn_from', 'review_date', 'expected_value', 'decision', 'owner_role']) assert.equal(r[k].warn, '', k);
+  assert.equal(r.review_date.said, '30 सितंबर 2027');
+  assert.match(r.owner_role.note, /cannot be compared/);
+  assert.match(r.likely_reason.warn, /agent's words/);
+  const second = said({ state: 'Kerala', review_date: '2027-12-31', expected_value: 90, learn_from: 'ओडिशा' }, HINDI);
+  assert.match(second.state.warn, /did not name/);
+  for (const k of ['review_date', 'expected_value', 'learn_from']) assert.equal(second[k].warn, '', k);
+  assert.match(said({ review_date: '2027-10-30', expected_value: 95 }, HINDI).review_date.warn, /not a date you gave/);
+});
+
+test('a reason that only repeats the decision is marked', () => {
+  assert.match(said({ decision: 'train all staff on early risk checks', likely_reason: 'Train all staff on early risk checks.' }, 'Log this: train all staff on early risk checks.').likely_reason.warn, /You gave no reason/);
+});
+
+test('studies and practices that no tool returned are marked', () => {
+  const { unsourced } = require('../src/agent-tools.js');
+  const used = (...names) => names.map((name) => ({ type: 'tool', ok: true, name, args: {}, result: {} }));
+  const answer = 'Practice to test: training staff, tried in Odisha. Studies: Tuberculosis care and prevention in India.';
+  assert.equal(unsourced(answer, used('assess_state')).length, 2);
+  assert.equal(unsourced(answer, used('search_studies')).length, 1);
+  assert.deepEqual(unsourced(answer, used('states_to_learn_from', 'search_studies')), []);
+  assert.deepEqual(unsourced('I did not search for studies.', used('assess_state')), []);
+  assert.equal(unsourced(answer, [{ type: 'tool', ok: false, name: 'search_studies', args: {}, result: { error: 'Down' } }]).length, 2);
+});
+
+test('an invented study is marked in the log, and so is a query that had to be sent again', () => withServer({}, async (s) => {
+  const m = model([{ text: 'Studies: Private sector engagement in tuberculosis control.' }]);
+  let first = true;
+  const ask = Object.assign(async (req) => { if (first) { first = false; throw down(); } return m.ask(req); }, { userTurn: m.ask.userTurn, resultsTurn: m.ask.resultsTurn });
+  const log = Agent.toLog(await run(s, { ask }));
+  assert.match(log, /Source check:\*\* The answer speaks of studies/);
+  assert.match(log, /sent again once/);
+}));
