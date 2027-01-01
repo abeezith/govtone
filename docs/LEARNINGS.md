@@ -63,7 +63,12 @@ Then I tried to break it, with six prompts on 0.8.2: [a false claim](logs/12-bre
 
 What the data said about Karnataka in 2023: finding 81.9% (8,138 patients short of the cut-off) and curing 84.6% (only 339 short). Deaths, 6.7% against 3.8% for similar states, explain more of the curing gap than patients who stop treatment.
 
-**Reflection.** _To be written by me after the first real run._
+**Reflection.** In my own words, after the real runs:
+- The breakdown of steps really helped me understand how agents work.
+- The lead and viewer keys made sense: keep things separate, apply role-based access, and keep it in check with different keys.
+- A little intuition, coupled with real research-based evidence to see if it will make a difference and be relevant for our setting, is the key game changer.
+- A human in the loop and a human override, with a decision log, help more than telling the AI to be more careful.
+- Irreversible actions can never be handed over to an agent. Reversible, low-risk actions probably could be.
 
 ---
 
