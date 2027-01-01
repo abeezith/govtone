@@ -4,6 +4,8 @@ An MCP server that helps a state TB programme head answer four questions: who is
 
 Figures are published state totals for 2022 and 2023. There is no patient data. The method, cut-offs and limits are in [SCORING.md](SCORING.md).
 
+![The review page for Karnataka: verdict, two cut-offs, sliders and a map of all states](../docs/images/page.png)
+
 ![Where is our gap? Every gap is counted in patients](../docs/images/gap.png)
 
 **"Similar states"** are the other states in the same group: 21 large states, 8 small states and 7 union territories, as the national programme grouped them in its 2019 review. Karnataka is compared with the 20 other large states. The comparison uses the median, the middle value, so one very high or low state does not move it. The groups go by size only. Ahead or behind is decided by the official TB score, shown with its rank. They do not adjust for poverty, TB burden or health spending, so a gap is a question to ask and not a verdict on people.
