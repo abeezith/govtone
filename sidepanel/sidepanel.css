@@ -83,6 +83,10 @@ label.inline { flex-direction: row; align-items: center; gap: 6px; white-space: 
 #ag-changes { padding-left: 16px; margin: 4px 0; }
 #ag-changes .no { color: var(--high); font-weight: 600; }
 #ag-numbers { font-size: 12px; color: var(--muted); }
+#ag-access { position: sticky; top: 0; z-index: 1; margin: 8px 0; padding: 8px 10px; border-radius: 6px; font-size: 13px; background: #344054; color: #fff; }
+#ag-access b { display: block; font-size: 15px; letter-spacing: .03em; }
+#ag-access.lead { background: #05603a; }
+#ag-access.viewer { background: #fdb022; color: #1d2330; }
 #ag-srv-key { flex: 1; min-width: 0; }
 #ag-srv-tools { padding-left: 16px; margin: 4px 0; }
 #ag-chain .warn, #ag-numbers .warn { color: var(--high); font-weight: 600; }

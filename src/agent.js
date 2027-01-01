@@ -141,8 +141,10 @@ Your final answer: start with the direct answer, in line with the assessment's v
     return `${missing.length} of ${checked} figures not found in the tool results or your question: ${missing.join(', ')}. The agent worked this out or made it up, so check before you use it.`;
   }
 
+  const ACCESS = { lead: 'lead (can change the decision log, after approval)', viewer: 'viewer (read only)' };
+
   /** The run as Markdown, ready to commit as an LLM log. Personal data stays masked. */
-  function toLog({ question, events, error }, now = new Date()) {
+  function toLog({ question, events, error, access }, now = new Date()) {
     const json = (v) => '```json\n' + JSON.stringify(v, null, 2) + '\n```';
     const quote = (t) => t.split('\n').map((l) => `> ${l}`).join('\n');
     const replies = events.filter((e) => e.type === 'reply');
@@ -150,7 +152,8 @@ Your final answer: start with the direct answer, in line with the assessment's v
     const out = [
       `# Agent log: ${question}`, '',
       `- Date: ${Actions.iso(now)}`, `- Model: ${replies.length ? replies[replies.length - 1].model : 'no reply'}`,
-      `- Queries to the model: ${replies.length}`, `- Tools used: ${toolsUsed(events)}`, `- Tokens: ${tokens.i} in, ${tokens.o} out`, ''
+      `- Queries to the model: ${replies.length}`, `- Tools used: ${toolsUsed(events)}`, `- Tokens: ${tokens.i} in, ${tokens.o} out`,
+      ...(access ? [`- Access key: ${ACCESS[access]}`] : []), ''
     ];
     for (const e of events) {
       if (e.type === 'query') {

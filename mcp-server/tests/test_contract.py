@@ -88,6 +88,13 @@ def test_no_key_or_wrong_key_is_turned_away(http):
     assert Caller(http, "wrong").send("tools/list").status_code == 401
 
 
+def test_the_server_says_which_key_is_in_use(http):
+    said = {key: http.get("/access", headers={"Authorization": f"Bearer {key}"}) for key in (LEAD, VIEWER, "wrong")}
+    assert [r.json().get("access") for r in said.values()] == ["lead", "viewer", None]
+    assert said["wrong"].status_code == http.get("/access").status_code == 401
+    assert http.get("/access", headers={"Authorization": f"Bearer {LEAD}", "Origin": "https://example.com"}).status_code == 403
+
+
 def test_other_websites_cannot_reach_the_server(lead):
     assert lead.send("tools/list", Origin="https://example.com").status_code == 403
     assert lead.send("tools/list", Origin="chrome-extension://abcdefghijklmnop").status_code == 200

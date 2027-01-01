@@ -37,8 +37,16 @@
       return msg.result;
     }
 
-    const hello = await send('initialize', { protocolVersion: VERSION, capabilities: {}, clientInfo: { name: 'govtone', version: '0.8.2' } });
+    const hello = await send('initialize', { protocolVersion: VERSION, capabilities: {}, clientInfo: { name: 'govtone', version: '0.8.5' } });
     const { tools } = await send('tools/list', {});
+
+    // Shown to the user only. The server checks the key on every call, whatever this says.
+    let access = '';
+    try {
+      const res = await fetch(new URL('/access', url), { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(5000) });
+      const said = res.ok ? (await res.json()).access : '';
+      if (said === 'lead' || said === 'viewer') access = said;
+    } catch { /* an older server can't say */ }
 
     const list = tools.map((t) => ({
       name: t.name, title: t.title || t.name, description: t.description || t.name,
@@ -72,7 +80,7 @@
       }
     }
 
-    return { name: hello.serverInfo.name, instructions: hello.instructions || '', tools: list, call };
+    return { name: hello.serverInfo.name, access, instructions: hello.instructions || '', tools: list, call };
   }
 
   const api = { connect, DEFAULT_URL, McpError };

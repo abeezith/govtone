@@ -63,7 +63,7 @@ The figures are state totals, so the memo goes to all districts. It can't say wh
 ## Safety
 
 - **The agent can't instruct anyone.** It has no tool to approve, send or record replies. Only a person can, on the page. It also can't put figures in a memo that are not in the decision.
-- **Two keys.** A lead key can change the decision log. A viewer key is read only, and the refusal tells the agent what to do next.
+- **Two keys.** A lead key can change the decision log. A viewer key is read only, and the refusal tells the agent what to do next. The panel shows which key is in use, green for lead and yellow for viewer, and the log records it.
 - **Approval.** The agent shows every change to the user and waits. A tool counts as safe only if the server marks it read only. The card puts "You said" beside "Agent will save", highlights what the user never said, warns about a changed date, number or state, and lists what the challenge found.
 - **Checked figures.** Code looks up every figure of the final answer in the tool results and marks the ones it can't find. It does the same for quoted study titles.
 - **What really changed.** After each run, code lists what was saved and what was not, from the tool results. The agent's own account can be wrong: in two real runs it said a decision was logged when the server had refused it.
@@ -114,7 +114,7 @@ The first start makes the two keys and saves them in `.env`, which git ignores. 
 python -m pytest tests
 ```
 
-68 tests, no LLM needed. 54 of them check the server's promises over HTTP: the tool list, viewer refusals, wrong keys, the decision file (also damaged, locked or used by 40 callers at once), the memo steps, helpful errors, the study search during an outage, and the page. Latest output: [tests/test-output.txt](tests/test-output.txt). The extension's side is tested in `../tests/mcp.test.js`.
+69 tests, no LLM needed. 55 of them check the server's promises over HTTP: the tool list, viewer refusals, wrong keys, the decision file (also damaged, locked or used by 40 callers at once), the memo steps, helpful errors, the study search during an outage, and the page. Latest output: [tests/test-output.txt](tests/test-output.txt). The extension's side is tested in `../tests/mcp.test.js`.
 
 ## Files
 

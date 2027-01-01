@@ -14,9 +14,10 @@ const TOOLS = [
 ];
 
 /** A pretend MCP server. answers[tool] is a list of results or errors, used in order. */
-async function withServer(answers, fn) {
+async function withServer(answers, fn, access) {
   const real = globalThis.fetch, calls = [];
   globalThis.fetch = async (url, o) => {
+    if (String(url).endsWith('/access')) return access ? Response.json({ access }) : new Response('Not Found', { status: 404 });
     const m = JSON.parse(o.body);
     if (m.method === 'initialize') return Response.json({ jsonrpc: '2.0', id: m.id, result: { serverInfo: { name: 'tb-review' }, instructions: 'Assess first.' } });
     if (m.method === 'tools/list') return Response.json({ jsonrpc: '2.0', id: m.id, result: { tools: TOOLS } });
@@ -33,6 +34,13 @@ const down = () => new TypeError('Failed to fetch');
 test('only tools the server marks as read only skip approval', () => withServer({}, (s) => {
   assert.deepEqual(s.tools.map((t) => t.readOnly), [true, false, false, true]);
 }));
+
+test('the key type comes from the server and is written in the log; an older server leaves it out', async () => {
+  for (const kind of ['lead', 'viewer']) await withServer({}, (s) => assert.equal(s.access, kind), kind);
+  for (const kind of [undefined, 'admin']) await withServer({}, (s) => assert.equal(s.access, ''), kind);
+  assert.match(Agent.toLog({ question: 'Q', events: [], access: 'viewer' }), /- Access key: viewer \(read only\)/);
+  assert.doesNotMatch(Agent.toLog({ question: 'Q', events: [], access: '' }), /Access key/);
+});
 
 test('a failed read is tried again; a failed write is not', () => withServer({ assess: [down(), down(), data({ ok: 1 })], log: [down()] }, async (s, calls) => {
   assert.deepEqual(await s.call('assess', { state: 'Kerala' }), { ok: true, result: { ok: 1 } });
