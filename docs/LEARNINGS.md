@@ -25,7 +25,7 @@ The newest entry goes at the top.
 | 8 | HTTP on this computer, not stdio | The agent lives in Chrome, which can't start a program |
 | 9 | The page asks the server again when a slider moves | One set of rules, so the page and the agent can't disagree |
 
-**Result.** Twelve tools, 69 server tests and 89 extension tests. On Gemini 3.5 Flash-Lite, one prompt went through assess, learn, search, challenge, approve, log, memo and open page. With a viewer key the server refused to save, and the run still finished. Real runs: [first](logs/4-tb-review-decision-to-memo.md), [lead key](logs/5-tb-review-lead.md), [viewer key refused](logs/6-tb-review-viewer-refused.md). _To add: the video link._
+**Result.** Twelve tools, 69 server tests and 89 extension tests. On Gemini 3.5 Flash-Lite, one prompt went through assess, learn, search, challenge, approve, log, memo and open page. With a viewer key the server refused to save, and the run still finished. Real runs: [first](logs/4-tb-review-decision-to-memo.md), [lead key](logs/18-tb-review-lead.md), [viewer key refused](logs/19-tb-review-viewer-refused.md).
 
 The first run on real Gemini 3.5 Flash-Lite (26 Dec) used five tools in four queries and got every figure right. It also showed three weak spots. It never mentioned deaths, the largest curing gap. It settled for one loosely related study. It added words of its own to my reason. The fix was mostly in the tools, not the prompt: the assessment now names the gap in a sentence, a thin search says to look again, and the field descriptions ask for my words only (0.4.1).
 
@@ -63,7 +63,12 @@ Then I tried to break it, with six prompts on 0.8.2: [a false claim](logs/12-bre
 
 What the data said about Karnataka in 2023: finding 81.9% (8,138 patients short of the cut-off) and curing 84.6% (only 339 short). Deaths, 6.7% against 3.8% for similar states, explain more of the curing gap than patients who stop treatment.
 
-**Reflection.** _To be written by me after the first real run._
+**Reflection.** In my own words, after the real runs:
+- The breakdown of steps really helped me understand how agents work.
+- The lead and viewer keys made sense: keep things separate, apply role-based access, and keep it in check with different keys.
+- A little intuition, coupled with real research-based evidence to see if it will make a difference and be relevant for our setting, is the key game changer.
+- A human in the loop and a human override, with a decision log, help more than telling the AI to be more careful.
+- Irreversible actions can never be handed over to an agent. Reversible, low-risk actions probably could be.
 
 ---
 

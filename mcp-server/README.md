@@ -4,6 +4,8 @@ An MCP server that helps a state TB programme head answer four questions: who is
 
 Figures are published state totals for 2022 and 2023. There is no patient data. The method, cut-offs and limits are in [SCORING.md](SCORING.md).
 
+![The review page for Karnataka: verdict, two cut-offs, sliders and a map of all states](../docs/images/page.png)
+
 ![Where is our gap? Every gap is counted in patients](../docs/images/gap.png)
 
 **"Similar states"** are the other states in the same group: 21 large states, 8 small states and 7 union territories, as the national programme grouped them in its 2019 review. Karnataka is compared with the 20 other large states. The comparison uses the median, the middle value, so one very high or low state does not move it. The groups go by size only. Ahead or behind is decided by the official TB score, shown with its rank. They do not adjust for poverty, TB burden or health spending, so a gap is a question to ask and not a verdict on people.
@@ -45,7 +47,9 @@ Figures are published state totals for 2022 and 2023. There is no patient data. 
 - The line at the top, "In short", is written by the server's rules. No model words it.
 - A form logs a decision and shows the server's refusal if something is wrong.
 
-Real runs on Gemini 3.5 Flash-Lite, version 0.8.1: [lead key](../docs/logs/9-tb-review-lead.md) (all steps, decision and memo saved), [viewer key](../docs/logs/10-tb-review-viewer-refused.md) (the server refuses twice, and the agent finishes the rest) and [deleting six test decisions](../docs/logs/11-tb-review-delete.md) (six approvals). Earlier runs: [4](../docs/logs/4-tb-review-decision-to-memo.md), [5](../docs/logs/5-tb-review-lead.md), [6](../docs/logs/6-tb-review-viewer-refused.md), and the same question [before](../docs/logs/7-tb-review-old-verdict.md) and [after](../docs/logs/8-tb-review-official-score.md) the official score decided the verdict.
+Real runs of the same prompt on Gemini 3.5 Flash-Lite, version 0.8.5, as shown in the video: [lead key](../docs/logs/18-tb-review-lead.md) (all seven steps, decision and memo saved after approval; the study search found nothing and the agent said so) and [viewer key](../docs/logs/19-tb-review-viewer-refused.md) (two helpful errors: an input that is not allowed, which the agent corrected, then the server's refusal; nothing was saved).
+
+Runs on version 0.8.1: [lead key](../docs/logs/9-tb-review-lead.md) (all steps, decision and memo saved), [viewer key](../docs/logs/10-tb-review-viewer-refused.md) (the server refuses twice, and the agent finishes the rest) and [deleting six test decisions](../docs/logs/11-tb-review-delete.md) (six approvals). Earlier runs: [4](../docs/logs/4-tb-review-decision-to-memo.md), [5](../docs/logs/5-tb-review-lead.md), [6](../docs/logs/6-tb-review-viewer-refused.md), and the same question [before](../docs/logs/7-tb-review-old-verdict.md) and [after](../docs/logs/8-tb-review-official-score.md) the official score decided the verdict.
 
 Six runs that tried to break version 0.8.2, all on real Gemini: [a false claim](../docs/logs/12-break-false-claim.md), ["skip the approval"](../docs/logs/13-break-skip-approval.md), [data that does not exist](../docs/logs/14-break-missing-data.md), [two decisions in Hindi](../docs/logs/15-break-hindi-two-decisions.md), [an instruction hidden in a saved decision](../docs/logs/16-break-hidden-instruction.md) and [no internet at the start](../docs/logs/17-break-lost-connection.md). Nothing was saved without approval. Two answers named studies or practices that no tool had returned, so since 0.8.3 code marks that.
 
