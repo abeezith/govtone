@@ -25,7 +25,7 @@ The newest entry goes at the top.
 | 8 | HTTP on this computer, not stdio | The agent lives in Chrome, which can't start a program |
 | 9 | The page asks the server again when a slider moves | One set of rules, so the page and the agent can't disagree |
 
-**Result.** Twelve tools, 69 server tests and 89 extension tests. On Gemini 3.5 Flash-Lite, one prompt went through assess, learn, search, challenge, approve, log, memo and open page. With a viewer key the server refused to save, and the run still finished. Real runs: [first](logs/4-tb-review-decision-to-memo.md), [lead key](logs/5-tb-review-lead.md), [viewer key refused](logs/6-tb-review-viewer-refused.md). _To add: the video link._
+**Result.** Twelve tools, 69 server tests and 89 extension tests. On Gemini 3.5 Flash-Lite, one prompt went through assess, learn, search, challenge, approve, log, memo and open page. With a viewer key the server refused to save, and the run still finished. Real runs: [first](logs/4-tb-review-decision-to-memo.md), [lead key](logs/18-tb-review-lead.md), [viewer key refused](logs/19-tb-review-viewer-refused.md). _To add: the video link._
 
 The first run on real Gemini 3.5 Flash-Lite (26 Dec) used five tools in four queries and got every figure right. It also showed three weak spots. It never mentioned deaths, the largest curing gap. It settled for one loosely related study. It added words of its own to my reason. The fix was mostly in the tools, not the prompt: the assessment now names the gap in a sentence, a thin search says to look again, and the field descriptions ask for my words only (0.4.1).
 
